@@ -1,0 +1,611 @@
+/* Inicialização, tela Início (inventários) e Configurações/Backup. */
+const App = (() => {
+  const { $, esc, toast, formatarData, fmtNum, definirOperacaoEmAndamento } = UI;
+
+  let idParaExcluir = null;
+  let nomeParaExcluir = '';
+
+  /* ---------- inventário ativo (guardado em configuracoes) ---------- */
+  async function obterAtivo() {
+    const cfg = await DB.get('configuracoes', 'inventarioAtivo');
+    if (!cfg) return null;
+    return (await DB.get('inventarios', cfg.valor)) || null;
+  }
+
+  const definirAtivo = (id) => DB.put('configuracoes', { chave: 'inventarioAtivo', valor: id });
+  const limparAtivo = () => DB.delete('configuracoes', 'inventarioAtivo');
+
+  async function contadores(id) {
+    const produtos = await DB.count('produtos', 'inventarioId', id);
+    const bipagens = await DB.count('bipagens', 'inventarioId', id);
+    return { produtos, bipagens };
+  }
+
+  /* ---------- ações ---------- */
+  async function criarInventario(nome, data) {
+    const id = await DB.add('inventarios', {
+      nome,
+      data,
+      status: 'aberto',
+      criadoEm: new Date().toISOString(),
+      encerradoEm: null
+    });
+    await definirAtivo(id);
+    return id;
+  }
+
+  async function abrirInventario(id) {
+    await definirAtivo(id);
+  }
+
+  async function encerrarInventario(id) {
+    const inv = await DB.get('inventarios', id);
+    if (!inv) return;
+    inv.status = 'encerrado';
+    inv.encerradoEm = new Date().toISOString();
+    await DB.put('inventarios', inv);
+    // Mantém o inventário encerrado selecionado para consulta imediata em Divergências e Relatórios
+  }
+
+  async function excluirInventario(id) {
+    await DB.deleteWhere('bipagens', 'inventarioId', id);
+    await DB.deleteWhere('produtos', 'inventarioId', id);
+    await DB.deleteWhere('logs', 'inventarioId', id);
+    await DB.delete('inventarios', id);
+
+    const cfg = await DB.get('configuracoes', 'inventarioAtivo');
+    if (cfg && cfg.valor === id) await limparAtivo();
+  }
+
+  async function abrirModalExcluir(id) {
+    const inv = await DB.get('inventarios', id);
+    if (!inv) return;
+    idParaExcluir = id;
+    nomeParaExcluir = inv.nome;
+    $('#excluir-msg').innerHTML = `Isto apaga <strong>"${esc(inv.nome)}"</strong> com todos os produtos e bipagens. Não há como desfazer. Exporte um backup antes, se precisar.`;
+    const campo = $('#excluir-senha');
+    campo.type = 'text';
+    campo.placeholder = inv.nome;
+    campo.value = '';
+
+    const label = campo.closest('label');
+    if (label) {
+      label.childNodes[0].nodeValue = 'Digite o nome do inventário para confirmar ';
+    }
+
+    const erro = $('#excluir-erro');
+    erro.textContent = 'O nome digitado não confere com o inventário.';
+    erro.style.display = 'none';
+
+    $('#modal-excluir').classList.add('aberto');
+    campo.focus();
+  }
+
+  function fecharModalExcluir() {
+    idParaExcluir = null;
+    nomeParaExcluir = '';
+    const campo = $('#excluir-senha');
+    if (campo) campo.value = '';
+    $('#modal-excluir').classList.remove('aberto');
+  }
+
+  /* ---------- renderização da tela Início ---------- */
+  async function renderInicio() {
+    const ativo = await obterAtivo();
+    const card = $('#ativo-card');
+
+    if (!ativo) {
+      card.innerHTML = `<h2>Inventário ativo</h2>
+        <p class="muted">Nenhum inventário ativo. Crie um novo ou abra um da lista abaixo.</p>`;
+      $('#topbar-ativo').textContent = '';
+    } else {
+      const c = await contadores(ativo.id);
+      const aberto = ativo.status === 'aberto';
+      card.innerHTML = `
+        <h2>Inventário em foco</h2>
+        <div class="ativo-nome">${esc(ativo.nome)}
+          <span class="badge badge-${esc(ativo.status)}">${aberto ? 'Aberto' : 'Encerrado (Somente Leitura)'}</span></div>
+        <div class="muted">Data: ${formatarData(ativo.data)}</div>
+        <div class="contadores">
+          <div class="contador"><b>${fmtNum(c.produtos)}</b>Produtos</div>
+          <div class="contador"><b>${fmtNum(c.bipagens)}</b>Leituras registradas</div>
+        </div>
+        <div class="acoes">
+          ${aberto
+            ? `<button class="btn btn-primary" data-acao="ir-contagem">Ir para Contagem</button>
+               <button class="btn" data-acao="ir-divergencias">Ver Divergências</button>
+               <button class="btn btn-danger" data-acao="encerrar" data-id="${Number(ativo.id)}">Encerrar inventário</button>`
+            : `<button class="btn btn-primary" data-acao="ir-divergencias">Ver Divergências</button>
+               <button class="btn" data-acao="ir-relatorios">Exportar Relatórios</button>`}
+        </div>`;
+      $('#topbar-ativo').textContent = ativo.nome;
+    }
+
+    const todos = (await DB.getAll('inventarios')).sort((a, b) => b.id - a.id);
+    const lista = $('#lista-inv');
+    if (!todos.length) {
+      lista.innerHTML = '<p class="muted">Nenhum inventário criado ainda.</p>';
+      return;
+    }
+    lista.innerHTML = todos.map(i => {
+      const ehAtivo = ativo && ativo.id === i.id;
+      return `<div class="lista-item">
+        <div><strong>${esc(i.nome)}</strong>
+          <span class="badge badge-${esc(i.status)}">${i.status === 'aberto' ? 'Aberto' : 'Encerrado'}</span><br>
+          <span class="muted">${formatarData(i.data)}</span></div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          ${ehAtivo
+            ? '<span class="muted" style="font-weight:600;">Selecionado</span>'
+            : `<button class="btn btn-sm" data-acao="abrir" data-id="${Number(i.id)}">Selecionar</button>`}
+          <button class="btn btn-sm btn-danger" data-acao="excluir-inv" data-id="${Number(i.id)}">Excluir</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function ligarEventosInicio() {
+    $('#inv-data').value = new Date().toLocaleDateString('sv-SE'); // AAAA-MM-DD local
+
+    $('#form-novo').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nome = $('#inv-nome').value.trim();
+      const data = $('#inv-data').value;
+      if (!nome || !data) return;
+      const ativo = await obterAtivo();
+      if (ativo && ativo.status === 'aberto' &&
+          !confirm(`O inventário "${ativo.nome}" continua aberto. Criar um novo e torná-lo o ativo?`)) return;
+      await criarInventario(nome, data);
+      $('#inv-nome').value = '';
+      toast('Inventário criado.');
+      renderInicio();
+    });
+
+    $('#btn-cancelar-excluir').addEventListener('click', fecharModalExcluir);
+
+    $('#form-excluir').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const campo = $('#excluir-senha');
+      if (campo.value.trim() !== (nomeParaExcluir || '').trim()) {
+        const erro = $('#excluir-erro');
+        erro.textContent = 'O nome digitado não confere com o inventário.';
+        erro.style.display = 'block';
+        campo.focus();
+        campo.select();
+        return;
+      }
+      definirOperacaoEmAndamento(true);
+      try {
+        await excluirInventario(idParaExcluir);
+        fecharModalExcluir();
+        toast('Inventário excluído.');
+        await renderInicio();
+      } catch (err) {
+        toast('Erro ao excluir inventário: ' + err.message, true);
+      } finally {
+        definirOperacaoEmAndamento(false);
+      }
+    });
+
+    $('#tela-inicio').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-acao]');
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      switch (btn.dataset.acao) {
+        case 'abrir':
+          await abrirInventario(id);
+          toast('Inventário selecionado.');
+          renderInicio();
+          break;
+        case 'encerrar':
+          if (confirm('Encerrar e aprovar este inventário? Ele ficará bloqueado para novas importações ou bipagens.')) {
+            await encerrarInventario(id);
+            await renderInicio();
+            if (confirm('Inventário encerrado com sucesso.\n\nDeseja baixar o backup JSON de segurança agora?')) {
+              await exportarBackupJson();
+            } else {
+              toast('Inventário encerrado e bloqueado para edições.');
+            }
+          }
+          break;
+        case 'excluir-inv':
+          await abrirModalExcluir(id);
+          break;
+        case 'ir-contagem':
+          UI.mostrar('contagem');
+          break;
+        case 'ir-divergencias':
+          UI.mostrar('divergencias');
+          break;
+        case 'ir-relatorios':
+          UI.mostrar('relatorios');
+          break;
+      }
+    });
+  }
+
+  /* ---------- Configurações, Backup e Teste de Carga 50k/100k ---------- */
+  function ligarEventosConfiguracoes() {
+    const btnExportarBackup = $('#btn-exportar-backup');
+    const btnImportarBackup = $('#btn-importar-backup');
+    const inputBackup = $('#input-arquivo-backup');
+    const btnGerar50k100k = $('#btn-gerar-carga-50k');
+
+    if (btnExportarBackup) {
+      btnExportarBackup.addEventListener('click', exportarBackupJson);
+    }
+    if (btnImportarBackup && inputBackup) {
+      btnImportarBackup.addEventListener('click', () => inputBackup.click());
+      inputBackup.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          importarBackupJson(e.target.files[0]);
+        }
+      });
+    }
+    if (btnGerar50k100k) {
+      btnGerar50k100k.addEventListener('click', gerarTesteCarga50k100k);
+    }
+  }
+
+  /* Valida rigorosamente a estrutura, tipos e integridade referencial do arquivo de backup */
+  function validarBackupJson(dados) {
+    if (!dados || typeof dados !== 'object') {
+      throw new Error('Arquivo de backup inválido ou vazio.');
+    }
+
+    // Validação de versaoSchema (mantendo compatibilidade com backups antigos sem o campo)
+    const versaoAtualSchema = DB.VERSAO || 1;
+    if (dados.versaoSchema !== undefined && dados.versaoSchema !== null) {
+      if (typeof dados.versaoSchema !== 'number' || !Number.isInteger(dados.versaoSchema) || dados.versaoSchema < 1) {
+        throw new Error('Arquivo corrompido: campo "versaoSchema" inválido.');
+      }
+      if (dados.versaoSchema > versaoAtualSchema) {
+        throw new Error(
+          `Backup incompatível: gerado em uma versão futura do sistema (versaoSchema ${dados.versaoSchema}, versão atual suportada: ${versaoAtualSchema}). Atualize o sistema antes de restaurar.`
+        );
+      }
+    }
+
+    const tabelasObrigatorias = ['inventarios', 'produtos', 'bipagens', 'configuracoes'];
+    for (const tab of tabelasObrigatorias) {
+      if (!Array.isArray(dados[tab])) {
+        throw new Error(`Arquivo corrompido: tabela "${tab}" ausente ou inválida.`);
+      }
+    }
+
+    // A store logs é opcional para manter compatibilidade com backups legados
+    if (dados.logs !== undefined && !Array.isArray(dados.logs)) {
+      throw new Error('Arquivo corrompido: tabela "logs" deve ser uma lista.');
+    }
+    if (!dados.logs) {
+      dados.logs = [];
+    }
+
+    // 1. Validação de IDs numéricos nos inventários
+    const idsInventarios = new Set();
+    for (let i = 0; i < dados.inventarios.length; i++) {
+      const inv = dados.inventarios[i];
+      if (typeof inv.id !== 'number' || !Number.isFinite(inv.id)) {
+        throw new Error(`Inventário na posição ${i + 1} possui ID numérico inválido.`);
+      }
+      idsInventarios.add(inv.id);
+    }
+
+    // 2. Validação dos produtos (ID numérico e integridade referencial de inventarioId)
+    for (let i = 0; i < dados.produtos.length; i++) {
+      const prod = dados.produtos[i];
+      if (typeof prod.id !== 'number' || !Number.isFinite(prod.id)) {
+        throw new Error(`Produto na posição ${i + 1} possui ID numérico inválido.`);
+      }
+      if (!idsInventarios.has(prod.inventarioId)) {
+        throw new Error(`Produto "${prod.descricao || prod.codigo || prod.id}" aponta para inventário inexistente (ID ${prod.inventarioId}).`);
+      }
+    }
+
+    // 3. Validação das bipagens (ID numérico e integridade referencial de inventarioId)
+    for (let i = 0; i < dados.bipagens.length; i++) {
+      const bip = dados.bipagens[i];
+      if (typeof bip.id !== 'number' || !Number.isFinite(bip.id)) {
+        throw new Error(`Bipagem na posição ${i + 1} possui ID numérico inválido.`);
+      }
+      if (!idsInventarios.has(bip.inventarioId)) {
+        throw new Error(`Bipagem de EAN "${bip.ean}" aponta para inventário inexistente (ID ${bip.inventarioId}).`);
+      }
+    }
+
+    // 4. Validação de logs (se houver, cada registro deve ter ID numérico)
+    for (let i = 0; i < dados.logs.length; i++) {
+      const log = dados.logs[i];
+      if (typeof log.id !== 'number' || !Number.isFinite(log.id)) {
+        throw new Error(`Registro de log na posição ${i + 1} possui ID numérico inválido.`);
+      }
+    }
+
+    return true;
+  }
+
+  async function exportarBackupJson() {
+    try {
+      toast('Preparando backup completo...');
+      const backup = {
+        versao: 1,
+        versaoSchema: DB.VERSAO || 1,
+        exportadoEm: new Date().toISOString(),
+        inventarios: await DB.getAll('inventarios'),
+        produtos: await DB.getAll('produtos'),
+        bipagens: await DB.getAll('bipagens'),
+        configuracoes: await DB.getAll('configuracoes'),
+        logs: await DB.getAll('logs')
+      };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `backup_inventario_${new Date().toLocaleDateString('sv-SE')}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('Backup JSON exportado com sucesso.');
+    } catch (err) {
+      console.error(err);
+      toast('Erro ao exportar backup: ' + err.message, true);
+    }
+  }
+
+  async function importarBackupJson(file) {
+    if (!confirm('Restaurar este backup substituirá os dados atuais do banco local. Continuar?')) {
+      $('#input-arquivo-backup').value = '';
+      return;
+    }
+    definirOperacaoEmAndamento(true);
+
+    let estadoAnterior = null;
+    let bancoLimpo = false;
+    const storesParaLimpar = ['inventarios', 'produtos', 'bipagens', 'configuracoes', 'logs'];
+
+    try {
+      const texto = await file.text();
+      let dados;
+      try {
+        dados = JSON.parse(texto);
+      } catch (e) {
+        throw new Error('Arquivo selecionado não é um JSON válido.');
+      }
+
+      // a) Valida todo o JSON antes de qualquer operação destrutiva
+      validarBackupJson(dados);
+
+      // Lê todo o estado anterior para a memória como salvaguarda
+      estadoAnterior = {
+        inventarios: await DB.getAll('inventarios'),
+        produtos: await DB.getAll('produtos'),
+        bipagens: await DB.getAll('bipagens'),
+        configuracoes: await DB.getAll('configuracoes'),
+        logs: await DB.getAll('logs')
+      };
+
+      // b) Limpa todas as tabelas em transação única atômica
+      await DB.clearMany(storesParaLimpar);
+      bancoLimpo = true;
+
+      // Grava todos os dados do backup
+      await DB.addMany('inventarios', dados.inventarios);
+      await DB.addMany('produtos', dados.produtos);
+      await DB.addMany('bipagens', dados.bipagens);
+      await DB.addMany('configuracoes', dados.configuracoes);
+      if (dados.logs && dados.logs.length > 0) {
+        await DB.addMany('logs', dados.logs);
+      }
+
+      definirOperacaoEmAndamento(false);
+      $('#input-arquivo-backup').value = '';
+      toast('Backup restaurado com sucesso!');
+      await renderInicio();
+      UI.mostrar('inicio');
+    } catch (err) {
+      console.error(err);
+      definirOperacaoEmAndamento(false);
+      $('#input-arquivo-backup').value = '';
+
+      // Se a falha ocorreu após a limpeza, restaura o estado anterior salvo em memória
+      if (bancoLimpo && estadoAnterior) {
+        try {
+          await DB.clearMany(storesParaLimpar);
+          await DB.addMany('inventarios', estadoAnterior.inventarios);
+          await DB.addMany('produtos', estadoAnterior.produtos);
+          await DB.addMany('bipagens', estadoAnterior.bipagens);
+          await DB.addMany('configuracoes', estadoAnterior.configuracoes);
+          await DB.addMany('logs', estadoAnterior.logs);
+          toast('Falha ao restaurar backup. O estado anterior foi recuperado com sucesso. Erro: ' + err.message, true);
+          await renderInicio();
+          return;
+        } catch (errRollback) {
+          console.error('Falha crítica ao recuperar estado anterior:', errRollback);
+          toast('Erro crítico: Falha ao restaurar backup e recuperar estado anterior: ' + errRollback.message, true);
+          return;
+        }
+      }
+
+      toast('Erro ao restaurar backup: ' + err.message, true);
+    }
+  }
+
+  /* 4. Validador de Performance: gera 50.000 produtos e 100.000 bipagens */
+  async function gerarTesteCarga50k100k() {
+    if (!confirm('Criar um inventário de teste com 50.000 produtos e 100.000 bipagens para validar a performance?')) {
+      return;
+    }
+
+    const ativoAnterior = await obterAtivo();
+    const idAtivoAnterior = ativoAnterior ? ativoAnterior.id : null;
+
+    const boxProg = $('#box-progresso-config');
+    const fill = $('#progresso-config-fill');
+    const txt = $('#progresso-config-txt');
+    if (boxProg) boxProg.classList.add('ativo');
+    definirOperacaoEmAndamento(true);
+
+    let invId = null;
+
+    try {
+      const dataHoje = new Date().toLocaleDateString('sv-SE');
+      invId = await criarInventario('Teste Carga 50k Prods / 100k Bips', dataHoje);
+
+      const N_PROD = 50000;
+      const N_BIP = 100000;
+
+      if (txt) txt.textContent = 'Gerando 50.000 produtos em memória...';
+      if (fill) fill.style.width = '5%';
+      await new Promise(r => setTimeout(r, 20));
+
+      const prods = new Array(N_PROD);
+      for (let i = 1; i <= N_PROD; i++) {
+        // Inclui EANs começando com ZERO para validar preservação de string
+        const prefixo = i % 5 === 0 ? '0789' : '7891';
+        const ean = prefixo + String(i).padStart(9, '0');
+        prods[i - 1] = {
+          inventarioId: invId,
+          codigo: `P${String(i).padStart(6, '0')}`,
+          ean,
+          descricao: `Produto Performance #${i}`,
+          categoria: i % 2 === 0 ? 'Mercearia' : 'Bebidas',
+          localizacao: `A-${String((i % 20) + 1).padStart(2, '0')}-1`,
+          qtdEstoque: 2,
+          custoUnitario: 12.50
+        };
+      }
+
+      await DB.addMany('produtos', prods, (feitos, total) => {
+        const pct = 5 + Math.round((feitos / total) * 40);
+        if (fill) fill.style.width = pct + '%';
+        if (txt) txt.textContent = `Gravando produtos: ${fmtNum(feitos)} de ${fmtNum(total)}...`;
+      });
+
+      const agoraIso = new Date().toISOString();
+      const bips = new Array(N_BIP);
+      for (let i = 0; i < N_BIP; i++) {
+        const idxProd = (i % N_PROD) + 1;
+        const prefixo = idxProd % 5 === 0 ? '0789' : '7891';
+        const ean = prefixo + String(idxProd).padStart(9, '0');
+        bips[i] = {
+          inventarioId: invId,
+          ean,
+          codigo: `P${String(idxProd).padStart(6, '0')}`,
+          descricao: `Produto Performance #${idxProd}`,
+          quantidade: 1,
+          operador: 'Benchmark',
+          local: 'A-01-1',
+          dataHora: agoraIso
+        };
+      }
+
+      await DB.addMany('bipagens', bips, (feitos, total) => {
+        const pct = 45 + Math.round((feitos / total) * 53);
+        if (fill) fill.style.width = pct + '%';
+        if (txt) txt.textContent = `Gravando bipagens: ${fmtNum(feitos)} de ${fmtNum(total)}...`;
+      });
+
+      if (fill) fill.style.width = '100%';
+      if (txt) txt.textContent = 'Concluído! 50.000 produtos e 100.000 bipagens gravados.';
+      await new Promise(r => setTimeout(r, 300));
+      if (boxProg) boxProg.classList.remove('ativo');
+      definirOperacaoEmAndamento(false);
+
+      if (idAtivoAnterior) {
+        await definirAtivo(idAtivoAnterior);
+      } else {
+        await limparAtivo();
+      }
+
+      toast('Carga de 50k produtos + 100k bipagens concluída! Inventário anterior restaurado.');
+      await renderInicio();
+    } catch (err) {
+      console.error(err);
+      if (boxProg) boxProg.classList.remove('ativo');
+      definirOperacaoEmAndamento(false);
+      if (invId) {
+        try {
+          await excluirInventario(invId);
+        } catch (e) {
+          console.error('Erro ao excluir inventário de teste abortado:', e);
+        }
+      }
+      if (idAtivoAnterior) {
+        await definirAtivo(idAtivoAnterior);
+      } else {
+        await limparAtivo();
+      }
+      toast('Erro no teste de carga: ' + err.message, true);
+    }
+  }
+
+  /* Solicita armazenamento persistente sem bloquear a inicialização */
+  async function verificarPersistenciaArmazenamento() {
+    let persistente = false;
+    try {
+      if (navigator.storage && typeof navigator.storage.persist === 'function') {
+        persistente = Boolean(await navigator.storage.persist());
+      } else if (navigator.storage && typeof navigator.storage.persisted === 'function') {
+        persistente = Boolean(await navigator.storage.persisted());
+      }
+    } catch (err) {
+      console.warn('Falha ao solicitar armazenamento persistente:', err);
+      persistente = false;
+    }
+
+    const aviso = $('#aviso-persistencia');
+    if (aviso) {
+      aviso.style.display = persistente ? 'none' : 'block';
+    }
+  }
+
+  /* ---------- inicialização ---------- */
+  async function iniciar() {
+    try {
+      await DB.abrir();
+    } catch (err) {
+      console.error(err);
+      toast('Erro ao abrir o banco de dados: ' + err.message, true);
+      const main = $('main.content') || document.body;
+      const alerta = document.createElement('div');
+      alerta.className = 'card';
+      alerta.style.cssText = 'border: 2px solid var(--err, #f87171); background: #180808; color: #fca5a5; padding: 24px; margin: 20px 0;';
+      alerta.innerHTML = `
+        <h2 style="color: var(--err, #f87171); margin: 0 0 12px; letter-spacing: 1.5px;">⚠️ ERRO CRÍTICO: FALHA AO ABRIR BANCO DE DADOS</h2>
+        <p style="margin: 0 0 8px; font-weight: bold; color: #fff;">Não foi possível inicializar o IndexedDB no navegador.</p>
+        <p style="margin: 0; font-size: 14px; color: #e6e6e6;">Detalhes: ${esc(err.message || String(err))}</p>
+      `;
+      main.prepend(alerta);
+      return;
+    }
+    ligarEventosInicio();
+    ligarEventosConfiguracoes();
+    UI.aoMudarTela((t) => { if (t === 'inicio') renderInicio(); });
+    UI.iniciarNavegacao('inicio');
+    verificarPersistenciaArmazenamento();
+  }
+
+  /* Teste diagnóstico manual do db.js (não apaga logs reais do sistema) */
+  async function testarBanco() {
+    const db = await DB.abrir();
+    console.log('[DB] aberto:', db.name, 'v' + db.version, '| tabelas:', [...db.objectStoreNames]);
+    const id = await DB.add('logs', { teste: true, inventarioId: -1 });
+    console.log('[DB] add ->', id, '| get ->', await DB.get('logs', id));
+    await DB.put('logs', { id, teste: true, inventarioId: -1, alterado: 1 });
+    console.log('[DB] put -> get ->', await DB.get('logs', id));
+    await DB.deleteWhere('logs', 'inventarioId', -1);
+    console.log('[DB] limpeza seletiva (inventarioId=-1) -> OK');
+  }
+
+  document.addEventListener('DOMContentLoaded', iniciar);
+  return {
+    obterAtivo,
+    criarInventario,
+    abrirInventario,
+    encerrarInventario,
+    excluirInventario,
+    contadores,
+    validarBackupJson,
+    exportarBackupJson,
+    importarBackupJson,
+    testarBanco
+  };
+})();

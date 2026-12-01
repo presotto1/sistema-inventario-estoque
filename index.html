@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inventário</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <input type="checkbox" id="toggle-scanline" class="scanline-checkbox" checked hidden>
+  <div class="scanline-layer" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <button id="btn-menu" class="btn-menu" aria-label="Abrir menu">☰</button>
+    <span class="topbar-title">Inventário</span>
+    <span id="topbar-ativo" class="topbar-ativo"></span>
+  </header>
+
+  <nav id="sidebar" class="sidebar" aria-label="Menu principal">
+    <div class="brand">📦 Inventário</div>
+    <button class="nav-btn" data-tela="inicio"><span class="ico">🏠</span>Início</button>
+    <button class="nav-btn" data-tela="importar"><span class="ico">📥</span>Importar</button>
+    <button class="nav-btn" data-tela="contagem"><span class="ico">🔫</span>Contagem</button>
+    <button class="nav-btn" data-tela="divergencias"><span class="ico">⚠️</span>Divergências</button>
+    <button class="nav-btn" data-tela="relatorios"><span class="ico">📊</span>Relatórios</button>
+    <button class="nav-btn" data-tela="configuracoes"><span class="ico">⚙️</span>Configurações</button>
+    <div class="sidebar-footer">
+      <label for="toggle-scanline" class="btn-scanline" title="Ligar/Desligar efeito de varredura (Scanline)">
+        SCANLINE: <span class="scanline-txt-on">ON</span><span class="scanline-txt-off">OFF</span>
+      </label>
+    </div>
+  </nav>
+  <div id="overlay" class="overlay"></div>
+
+  <main class="content">
+    <section id="tela-inicio" class="tela">
+      <h1>Início</h1>
+
+      <div id="aviso-persistencia" class="muted" role="status" style="display:none; font-size:13px; padding:10px 14px; margin-bottom:18px; border:1px solid var(--bd); border-left:3px solid var(--warn); background:#0d0d0d;">
+        ⚠️ Armazenamento local não marcado como persistente pelo navegador. Exporte backups (.json) regularmente para evitar limpeza automática.
+      </div>
+
+      <div id="ativo-card" class="card"></div>
+
+      <div class="card">
+        <h2>Novo inventário</h2>
+        <form id="form-novo" class="form-row">
+          <label>Nome
+            <input id="inv-nome" type="text" required maxlength="80" placeholder="Ex.: Inventário geral">
+          </label>
+          <label>Data
+            <input id="inv-data" type="date" required>
+          </label>
+          <button type="submit" class="btn btn-primary">Criar inventário</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Inventários</h2>
+        <div id="lista-inv"></div>
+      </div>
+    </section>
+
+    <section id="tela-importar" class="tela">
+      <div class="topo-acoes">
+        <h1>Importar Estoque</h1>
+        <button id="btn-baixar-modelo" class="btn btn-sm">📥 Baixar planilha-modelo</button>
+      </div>
+
+      <div id="alerta-sem-inv" class="card" style="display:none; border-left: 5px solid var(--warn);">
+        <p style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin:0;">
+          <span id="alerta-sem-inv-msg"><strong>Atenção:</strong> Não há nenhum inventário ativo.</span>
+          <button type="button" class="btn btn-primary" id="btn-criar-inv-agora" style="font-weight: 800; letter-spacing: 1px; min-height: 48px; padding: 0 24px;">CRIAR INVENTÁRIO AGORA</button>
+        </p>
+      </div>
+
+      <!-- Upload / Dropzone -->
+      <div class="card" id="card-upload">
+        <div id="dropzone" class="dropzone">
+          <div class="dropzone-ico">📄</div>
+          <div class="dropzone-txt">Clique para selecionar ou arraste o arquivo aqui</div>
+          <div class="dropzone-sub">Formatos suportados: .xlsx, .xls, .csv</div>
+          <input type="file" id="input-arquivo" accept=".xlsx,.xls,.csv" style="display:none">
+        </div>
+      </div>
+
+      <!-- Pré-visualização -->
+      <div class="card" id="card-previa" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <h2>Pré-visualização do Arquivo</h2>
+          <span id="previa-info" class="muted"></span>
+        </div>
+        <div class="tabela-container">
+          <table class="tabela-dados" id="tabela-previa">
+            <thead id="thead-previa"></thead>
+            <tbody id="tbody-previa"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Mapeamento de Colunas -->
+      <div class="card" id="card-mapeamento" style="display:none;">
+        <h2>Mapeamento de Colunas</h2>
+        <p class="muted">Associe as colunas da sua planilha aos campos do sistema:</p>
+        <div class="grid-mapeamento" id="grid-mapeamento"></div>
+        <div id="alerta-map-duplicado" style="display:none; margin-top:12px; padding:10px 14px; border:1px solid var(--warn); background:#1c1608; color:var(--warn); font-size:13px;"></div>
+
+        <div class="opcoes-box">
+          <strong>Modo de gravação no inventário:</strong>
+          <div class="radio-group">
+            <label class="radio-item">
+              <input type="radio" name="modo-importacao" value="substituir" checked>
+              <span><strong>Substituir estoque:</strong> apaga os produtos anteriores deste inventário antes de importar</span>
+            </label>
+            <label class="radio-item">
+              <input type="radio" name="modo-importacao" value="mesclar">
+              <span><strong>Mesclar estoque:</strong> adiciona apenas novos produtos ao estoque atual (bloqueia EANs já existentes)</span>
+            </label>
+          </div>
+        </div>
+
+        <div style="margin-top: 14px;">
+          <button id="btn-validar-importar" class="btn btn-primary">Validar e Preparar Dados</button>
+        </div>
+      </div>
+
+      <!-- Progresso -->
+      <div id="box-progresso" class="card progresso-container">
+        <h2>Processando...</h2>
+        <div class="progresso-barra">
+          <div id="progresso-fill" class="progresso-fill"></div>
+        </div>
+        <div id="progresso-txt" class="progresso-txt">Iniciando...</div>
+      </div>
+
+      <!-- Relatório de Validação e Erros -->
+      <div class="card" id="card-relatorio" style="display:none; border: 2px solid #ffffff;">
+        <h2>Resultado da Validação</h2>
+        <div class="resumo-cards">
+          <div class="card-resumo">
+            <b id="resumo-total">0</b>
+            <span>Total de linhas com dados</span>
+          </div>
+          <div class="card-resumo valido">
+            <b id="resumo-validos">0</b>
+            <span>Prontos para importar</span>
+          </div>
+          <div class="card-resumo erro">
+            <b id="resumo-erros">0</b>
+            <span>Erros detectados</span>
+          </div>
+        </div>
+
+        <div id="box-detalhe-erros" style="display:none; margin-top: 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
+            <h3 style="margin:0;">Detalhamento dos Erros Encontrados</h3>
+            <button type="button" id="btn-exportar-erros" class="btn btn-sm">📥 Exportar lista completa de erros (.xlsx)</button>
+          </div>
+          <p class="muted">Os itens abaixo contêm inconsistências (EAN vazio, duplicado, notação científica, etc.) e serão ignorados:</p>
+          <div class="tabela-container">
+            <table class="tabela-dados" id="tabela-erros">
+              <thead>
+                <tr>
+                  <th>Linha Planilha</th>
+                  <th>Tipo do Erro</th>
+                  <th>EAN Lido</th>
+                  <th>Código</th>
+                  <th>Detalhe</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-erros"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="acoes" style="margin-top: 20px;">
+          <button id="btn-salvar-produtos" class="btn btn-primary" style="min-height: 64px; width: 100%;">Confirmar e Gravar Produtos Válidos</button>
+          <button id="btn-cancelar-import" class="btn">Cancelar</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tela-contagem" class="tela">
+      <div class="topo-acoes">
+        <h1>Contagem de Estoque</h1>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button id="btn-simular-contagem" class="btn btn-sm">⚡ Simular contagem (.txt)</button>
+          <input type="file" id="input-simular-txt" accept=".txt" style="display:none">
+        </div>
+      </div>
+
+      <div id="alerta-sem-inv-contagem" class="card" style="display:none; border-left: 5px solid var(--warn);">
+        <p style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin:0;">
+          <span id="alerta-sem-inv-contagem-msg"><strong>Atenção:</strong> Nenhum inventário ativo ou aberto.</span>
+          <button type="button" class="btn btn-sm" id="btn-ir-inicio-contagem">Abrir ou criar inventário</button>
+        </p>
+      </div>
+
+      <div id="corpo-contagem">
+        <!-- Barra de Progresso e Métricas Globais da Contagem -->
+        <div class="card" style="padding: 16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <div>
+              <strong id="contagem-inv-nome">Inventário</strong>
+              <span id="contagem-inv-status" class="badge badge-aberto" style="margin-left:8px;">Aberto</span>
+            </div>
+            <div class="muted" id="contagem-metricas">
+              Unidades contadas: <strong id="metric-total-pecas" style="color:var(--pri)">0</strong> |
+              Produtos lidos: <strong id="metric-prods-lidos" style="color:var(--pri)">0</strong> de <span id="metric-prods-total">0</span>
+            </div>
+          </div>
+          <div class="progresso-barra" style="height: 14px;">
+            <div id="progresso-contagem-fill" class="progresso-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <!-- Painel de Operação (Operador, Local, Multiplicador) -->
+        <div class="card" style="padding: 18px;">
+          <div class="painel-operacao">
+            <label>Operador
+              <input type="text" id="campo-operador" placeholder="Nome ou matrícula" maxlength="40">
+            </label>
+            <label>Local / Corredor
+              <input type="text" id="campo-local" placeholder="Ex.: A-01, Gôndola 3" maxlength="40">
+            </label>
+          </div>
+
+          <!-- Multiplicador / Quantidade -->
+          <div class="box-multiplicador">
+            <label for="campo-multiplicador">Qtd / Multiplicador:</label>
+            <input type="number" id="campo-multiplicador" min="1" max="9999" value="1">
+            <button type="button" class="btn-multi ativo" data-qtd="1">x1</button>
+            <button type="button" class="btn-multi" data-qtd="2">x2</button>
+            <button type="button" class="btn-multi" data-qtd="5">x5</button>
+            <button type="button" class="btn-multi" data-qtd="10">x10</button>
+            <button type="button" class="btn-multi" data-qtd="12">x12 (Dúzia)</button>
+            <button type="button" class="btn-multi" data-qtd="24">x24 (Caixa)</button>
+          </div>
+
+          <!-- Input Principal de Bipagem -->
+          <div class="input-bipagem-box">
+            <input type="text" id="input-ean" class="input-ean-grande"
+                   placeholder="Bipe o código de barras ou digite e tecle Enter"
+                   autocomplete="off" autofocus>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <span class="muted" style="font-size:14px;">💡 O leitor sempre retornará o foco para este campo automaticamente.</span>
+            <button id="btn-desfazer" class="btn btn-sm btn-danger" style="display:none;">↩ Desfazer última bipagem</button>
+          </div>
+        </div>
+
+        <!-- Card do Último Item Bipado -->
+        <div id="card-ultimo-item" class="card-ultimo-item" style="display:none;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+            <div>
+              <div id="ultimo-item-desc" class="ultimo-item-desc">Descrição do Produto</div>
+              <div class="ultimo-item-meta">
+                <span>EAN: <strong id="ultimo-item-ean" style="color:var(--txt)">-</strong></span>
+                <span>Código: <strong id="ultimo-item-cod" style="color:var(--txt)">-</strong></span>
+                <span>Localização: <strong id="ultimo-item-loc" style="color:var(--txt)">-</strong></span>
+                <span>Categoria: <strong id="ultimo-item-cat" style="color:var(--txt)">-</strong></span>
+              </div>
+            </div>
+            <div class="ultimo-item-contadores">
+              <div class="ultimo-item-badge">
+                Estoque Cadastro: <b id="ultimo-item-estoque">0</b>
+              </div>
+              <div class="ultimo-item-badge" style="background:#141414; color:#e6e6e6;">
+                Total Contado: <b id="ultimo-item-contado" style="color:var(--ok)">0</b>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alerta de Item Não Cadastrado -->
+        <div id="alerta-nao-cadastrado" class="alerta-inexistente" style="display:none;">
+          <div>
+            <strong>⚠️ Atenção: Código EAN não encontrado no cadastro do estoque!</strong>
+            <div id="alerta-ean-texto" style="font-size:15px; margin-top:2px;"></div>
+          </div>
+          <button id="btn-cadastrar-manual" class="btn btn-sm btn-primary">Registrar com Descrição Manual</button>
+        </div>
+
+        <!-- Últimas 20 Bipagens -->
+        <div class="card" style="margin-top: 20px;">
+          <div class="topo-recentes">
+            <h2>Últimas 20 Bipagens Realizadas</h2>
+            <span id="contador-recentes" class="muted">Nenhuma bipagem registrada</span>
+          </div>
+
+          <div class="tabela-container">
+            <table class="tabela-dados" id="tabela-bipagens">
+              <thead>
+                <tr>
+                  <th>Hora</th>
+                  <th>EAN</th>
+                  <th>Descrição</th>
+                  <th>Local</th>
+                  <th>Operador</th>
+                  <th style="text-align:right">Qtd Bipada</th>
+                  <th style="text-align:center">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-bipagens">
+                <tr><td colspan="7" class="muted" style="text-align:center">Aguardando leituras...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modal para Item Não Cadastrado (Descrição Manual) -->
+    <div id="modal-manual" class="modal-overlay">
+      <div class="modal-box">
+        <div class="modal-header">Registrar Item Não Cadastrado</div>
+        <form id="form-manual">
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <label>Código de Barras (EAN)
+              <input type="text" id="manual-ean" readonly style="background:#141414; color:#e6e6e6;">
+            </label>
+            <label>Descrição do Produto *
+              <input type="text" id="manual-desc" required placeholder="Ex.: Produto Avulso ou Sem Cadastro" maxlength="100">
+            </label>
+            <div style="display:flex; gap:10px;">
+              <label style="flex:1;">Quantidade
+                <input type="number" id="manual-qtd" min="1" value="1" required>
+              </label>
+              <label style="flex:1;">Local
+                <input type="text" id="manual-local" placeholder="Ex.: A-01">
+              </label>
+            </div>
+            <div class="acoes" style="margin-top: 14px;">
+              <button type="submit" class="btn btn-primary">Confirmar e Bipar</button>
+              <button type="button" id="btn-fechar-modal" class="btn">Cancelar</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal para Edição de Quantidade de Bipagem -->
+    <div id="modal-editar-bipagem" class="modal-overlay">
+      <div class="modal-box">
+        <div class="modal-header">Editar Quantidade Bipada</div>
+        <form id="form-editar-bipagem">
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <label>Produto
+              <input type="text" id="editar-bip-desc" readonly style="background:#141414; color:#e6e6e6;">
+            </label>
+            <label>Código de Barras (EAN)
+              <input type="text" id="editar-bip-ean" readonly style="background:#141414; color:#e6e6e6;">
+            </label>
+            <label>Nova Quantidade (1 a 9.999) *
+              <input type="number" id="editar-bip-qtd" min="1" max="9999" step="1" required>
+            </label>
+            <p id="editar-bip-erro" style="display:none; color: var(--err); margin:0;"></p>
+            <div class="acoes" style="margin-top: 14px;">
+              <button type="submit" class="btn btn-primary">Salvar Alteração</button>
+              <button type="button" id="btn-fechar-editar-bipagem" class="btn">Cancelar</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal / Caixa para Simulação de Contagem -->
+    <div id="modal-simular" class="modal-overlay">
+      <div class="modal-box">
+        <div class="modal-header">Simular Contagem em Lote (.txt)</div>
+        <p class="muted">Selecione o arquivo de teste (ex: <code>bipagens_teste.txt</code>). O sistema processará todas as bipagens em alta velocidade sem travar.</p>
+        <div class="progresso-container ativo" id="box-progresso-simulacao" style="display:none;">
+          <div class="progresso-barra">
+            <div id="simulacao-fill" class="progresso-fill"></div>
+          </div>
+          <div id="simulacao-txt" class="progresso-txt">Processando...</div>
+        </div>
+        <div class="acoes" style="margin-top: 18px;">
+          <button type="button" id="btn-iniciar-simulacao" class="btn btn-primary">Selecionar bipagens_teste.txt</button>
+          <button type="button" id="btn-fechar-simulacao" class="btn">Fechar</button>
+        </div>
+      </div>
+    </div>
+
+    <section id="tela-divergencias" class="tela">
+      <div class="topo-acoes">
+        <h1>Análise de Divergências</h1>
+        <button id="btn-recalcular-analise" class="btn btn-sm">🔄 Recalcular Análise</button>
+      </div>
+
+      <div id="alerta-sem-inv-analise" class="card" style="display:none; border-left: 5px solid var(--warn);">
+        <p style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin:0;">
+          <span><strong>Atenção:</strong> Nenhum inventário ativo selecionado.</span>
+          <button type="button" class="btn btn-sm" id="btn-ir-inicio-analise">Selecionar inventário</button>
+        </p>
+      </div>
+
+      <div id="corpo-analise">
+        <!-- Cards de Resumo e Métricas -->
+        <div class="cards-analise">
+          <div class="card-metrica destaque-acuracia">
+            <span class="sub">Acuracidade do Estoque</span>
+            <b id="card-acuracia">0%</b>
+            <span class="sub" id="card-acuracia-detalhe">0 de 0 itens OK</span>
+          </div>
+          <div class="card-metrica destaque-falta">
+            <span class="sub">Faltas (Bipado &lt; Estoque)</span>
+            <b id="card-faltas-qtd">0 itens</b>
+            <span class="sub" id="card-faltas-val">-0 un | R$ -0,00</span>
+          </div>
+          <div class="card-metrica destaque-sobra">
+            <span class="sub">Sobras (Bipado &gt; Estoque)</span>
+            <b id="card-sobras-qtd">0 itens</b>
+            <span class="sub" id="card-sobras-val">+0 un | R$ +0,00</span>
+          </div>
+          <div class="card-metrica">
+            <span class="sub">Saldo Líquido da Contagem</span>
+            <b id="card-saldo-un">0 un</b>
+            <span class="sub" id="card-saldo-val">R$ 0,00</span>
+          </div>
+          <div class="card-metrica">
+            <span class="sub">Curva ABC (Impacto R$)</span>
+            <div style="margin-top:6px; font-size:14px; text-align:left;">
+              <div><span class="badge-abc A">A</span> <strong id="abc-qtd-a">0</strong> itens (<span id="abc-val-a">R$ 0</span>)</div>
+              <div style="margin:4px 0;"><span class="badge-abc B">B</span> <strong id="abc-qtd-b">0</strong> itens (<span id="abc-val-b">R$ 0</span>)</div>
+              <div><span class="badge-abc C">C</span> <strong id="abc-qtd-c">0</strong> itens (<span id="abc-val-c">R$ 0</span>)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filtros, Busca, Ordenação e Limite Configurável -->
+        <div class="filtros-analise">
+          <div class="filtros-grupo">
+            <input type="text" id="filtro-busca" placeholder="🔍 Buscar código, EAN, descrição, local..." style="min-width: 280px;">
+
+            <select id="filtro-status">
+              <option value="DIVERGENTES">Exibir: Apenas Divergências</option>
+              <option value="TODOS">Exibir: Todos os Itens</option>
+              <option value="FALTA">Faltas</option>
+              <option value="SOBRA">Sobras</option>
+              <option value="NAO_CONTADO">Não Contados</option>
+              <option value="NAO_CADASTRADO">Não Cadastrados</option>
+              <option value="OK">Itens Corretos (OK)</option>
+            </select>
+
+            <select id="filtro-abc">
+              <option value="TODAS">Curva ABC: Todas</option>
+              <option value="A">Classe A (80% impacto)</option>
+              <option value="B">Classe B (15% impacto)</option>
+              <option value="C">Classe C (5% impacto)</option>
+            </select>
+          </div>
+
+          <div class="filtros-grupo">
+            <label style="font-size:14px; font-weight:600; display:flex; align-items:center; gap:6px;">
+              Destacar |R$| &gt;
+              <input type="number" id="limite-destaque-val" value="100" min="0" style="width: 80px; height: 38px;">
+            </label>
+            <label style="font-size:14px; font-weight:600; display:flex; align-items:center; gap:6px;">
+              ou |Un| &gt;
+              <input type="number" id="limite-destaque-qtd" value="10" min="0" style="width: 70px; height: 38px;">
+            </label>
+          </div>
+        </div>
+
+        <!-- Tabela de Divergências -->
+        <div class="card" style="padding: 14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <span id="info-registros-analise" class="muted">Carregando dados da análise...</span>
+            <span class="muted" style="font-size:13px;">💡 Clique no título da coluna para ordenar</span>
+          </div>
+
+          <div class="tabela-container" style="max-height: 520px;">
+            <table class="tabela-dados" id="tabela-divergencias">
+              <thead>
+                <tr>
+                  <th class="th-ordenavel" data-ordem="codigo">Código</th>
+                  <th class="th-ordenavel" data-ordem="ean">EAN</th>
+                  <th class="th-ordenavel" data-ordem="descricao">Descrição</th>
+                  <th class="th-ordenavel" data-ordem="categoria">Categoria</th>
+                  <th class="th-ordenavel" data-ordem="localizacao">Local</th>
+                  <th class="th-ordenavel" data-ordem="qtdEstoque" style="text-align:right">Estoque</th>
+                  <th class="th-ordenavel" data-ordem="qtdContada" style="text-align:right">Contado</th>
+                  <th class="th-ordenavel" data-ordem="difQtd" style="text-align:right">Dif (Un)</th>
+                  <th class="th-ordenavel" data-ordem="difValor" style="text-align:right">Dif (R$)</th>
+                  <th class="th-ordenavel" data-ordem="difPct" style="text-align:right">Dif (%)</th>
+                  <th class="th-ordenavel" data-ordem="status" style="text-align:center">Status</th>
+                  <th class="th-ordenavel" data-ordem="curvaAbc" style="text-align:center">ABC</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-divergencias">
+                <tr><td colspan="12" style="text-align:center;" class="muted">Carregando itens...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Paginação (100 por página) -->
+          <div class="paginacao">
+            <div>
+              <button id="btn-pag-ant" class="btn btn-sm">◀ Anterior</button>
+              <button id="btn-pag-prox" class="btn btn-sm">Próxima ▶</button>
+            </div>
+            <div id="paginacao-info" class="muted">Página 1 de 1</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tela-relatorios" class="tela">
+      <h1>Relatórios e Exportação</h1>
+
+      <div id="alerta-sem-inv-relatorios" class="card" style="display:none; border-left: 5px solid var(--warn);">
+        <p style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin:0;">
+          <span><strong>Atenção:</strong> Nenhum inventário selecionado para exportar.</span>
+          <button type="button" class="btn btn-sm" id="btn-ir-inicio-relatorios">Selecionar inventário</button>
+        </p>
+      </div>
+
+      <div id="corpo-relatorios">
+        <div class="card">
+          <h2>Resumo Sincronizado com Divergências</h2>
+          <p id="relatorios-resumo-inv" class="muted">Carregando dados do inventário...</p>
+        </div>
+
+        <div class="card">
+          <h2>Exportar Planilhas Excel (.xlsx)</h2>
+          <p class="muted">Todos os arquivos preservam EAN e Código Interno como TEXTO (sem perda de zeros à esquerda) e incluem aba de Resumo Executivo:</p>
+          <div class="acoes" style="margin-top: 14px;">
+            <button type="button" class="btn btn-primary" data-relatorio="divergencias" data-formato="xlsx">📥 Divergências Gerais (.xlsx)</button>
+            <button type="button" class="btn" data-relatorio="faltas" data-formato="xlsx">📥 Somente Faltas e Não Contados (.xlsx)</button>
+            <button type="button" class="btn" data-relatorio="sobras" data-formato="xlsx">📥 Somente Sobras e Avulsos (.xlsx)</button>
+            <button type="button" class="btn" data-relatorio="abc" data-formato="xlsx">📥 Curva ABC Financeira (.xlsx)</button>
+            <button type="button" class="btn" data-relatorio="completo" data-formato="xlsx">📥 Espelho Completo do Inventário (.xlsx)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Impressão / Salvar como PDF</h2>
+          <p class="muted">Gera documento formatado para impressão ou gravação em PDF pelo navegador:</p>
+          <div class="acoes" style="margin-top: 14px;">
+            <button type="button" class="btn" data-relatorio="divergencias" data-formato="print">🖨️ Imprimir Divergências (PDF)</button>
+            <button type="button" class="btn" data-relatorio="abc" data-formato="print">🖨️ Imprimir Curva ABC (PDF)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tela-configuracoes" class="tela">
+      <h1>Configurações e Backup</h1>
+
+      <div class="card">
+        <h2>Backup Completo do Banco de Dados (JSON)</h2>
+        <p class="muted">Exporte ou restaure todos os inventários, produtos cadastrados, bipagens e mapeamentos de colunas:</p>
+        <div class="acoes" style="margin-top: 14px;">
+          <button type="button" id="btn-exportar-backup" class="btn btn-primary">💾 Exportar Backup (.json)</button>
+          <button type="button" id="btn-importar-backup" class="btn">📂 Restaurar Backup (.json)</button>
+          <input type="file" id="input-arquivo-backup" accept=".json" style="display:none">
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Auditoria de Performance (50.000 Produtos + 100.000 Bipagens)</h2>
+        <p class="muted">Gera automaticamente um inventário de estresse com 50.000 produtos (incluindo EANs com zero à esquerda) e 100.000 bipagens para validar paginação, busca e cruzamento sem travar a interface:</p>
+        <div id="box-progresso-config" class="progresso-container" style="margin: 14px 0;">
+          <div class="progresso-barra">
+            <div id="progresso-config-fill" class="progresso-fill"></div>
+          </div>
+          <div id="progresso-config-txt" class="progresso-txt">Preparando...</div>
+        </div>
+        <div class="acoes" style="margin-top: 14px;">
+          <button type="button" id="btn-gerar-carga-50k" class="btn">🚀 Executar Teste de Carga (50k Prods / 100k Bips)</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal para Exclusão Definitiva de Inventário -->
+  <div id="modal-excluir" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-header">Excluir inventário</div>
+      <p id="excluir-msg" class="muted"></p>
+      <form id="form-excluir">
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <label>Digite o nome do inventário para confirmar
+            <input type="text" id="excluir-senha" autocomplete="off" required placeholder="Nome do inventário">
+          </label>
+          <p id="excluir-erro" style="display:none; color: var(--err); margin:0;">O nome digitado não confere com o inventário.</p>
+          <div class="acoes" style="margin-top: 14px;">
+            <button type="submit" class="btn btn-danger">Excluir definitivamente</button>
+            <button type="button" id="btn-cancelar-excluir" class="btn">Cancelar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <!-- scripts clássicos (funcionam abrindo index.html direto, sem servidor) -->
+  <script src="lib/xlsx.full.min.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/importar.js"></script>
+  <script src="js/contagem.js"></script>
+  <script src="js/analise.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

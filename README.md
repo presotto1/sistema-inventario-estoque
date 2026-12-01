@@ -1,0 +1,149 @@
+# 📦 Sistema de Inventário de Estoque
+
+Aplicação web *client-side* (SPA estática em HTML, CSS e JavaScript puro) para **conferência física, contagem com leitor óptico de código de barras e auditoria de divergências de estoque**, com persistência local em **IndexedDB** e funcionamento 100% offline — inclusive abrindo `index.html` diretamente via `file://`.
+
+---
+
+## 🎯 Propósito
+
+Em operações de varejo, distribuidoras e almoxarifados, inventários apoiados em planilhas manuais frequentemente sofrem com corrupção de códigos EAN (perda de zeros à esquerda e conversão automática para notação científica `7,89E+12`), leituras duplicadas acidentais e lentidão na conciliação pós-contagem.
+
+Este sistema resolve essas dores oferecendo:
+- **Zero infraestrutura**: roda direto no navegador, sem servidor, backend ou instalação.
+- **Integridade de códigos**: trata EAN e Código Interno estritamente como texto (`string`), preservando zeros à esquerda na importação, contagem e exportação Excel.
+- **Desempenho para grandes catálogos**: projetado e testado para volumes de **50.000 produtos e 100.000 bipagens** com gravação em lotes, cache incremental `O(1)`, cursores reversos e paginação.
+
+---
+
+## ✨ Funcionalidades
+
+- **Gestão de Inventários (`Início`)**: criação, seleção, encerramento em modo somente leitura (com oferta automática de backup JSON) e exclusão protegida por digitação do nome do inventário. Solicita armazenamento persistente (`navigator.storage.persist()`) sem bloquear o boot.
+- **Importação de Estoque (`Importar`)**: leitura de `.xlsx`, `.xls` e `.csv` via SheetJS local, pré-visualização das primeiras 20 linhas, mapeamento automático e memorizado de colunas, detecção de coluna duplicada, modos **Substituir** (com aviso e confirmação caso já existam bipagens) e **Mesclar**, validação linha a linha, exportação da lista completa de erros em `.xlsx` e download de planilha-modelo.
+- **Contagem / Bipagem (`Contagem`)**: foco persistente para leitores ópticos HID, fila assíncrona anti-concorrência, proteção contra leitura duplicada `< 1s`, multiplicadores rápidos (`x1` a `x24` ou livre até `9.999`), feedback sonoro sintetizado via Web Audio API, cadastro manual de itens avulsos, edição via modal customizado, desfazer/excluir com limpeza de avulso órfão e simulador em lote (`.txt`).
+- **Análise de Divergências (`Divergências`)**: cruzamento automático estoque × contagem, cards de KPI (acuracidade, faltas, sobras, saldo líquido e Curva ABC), busca com *debounce*, filtros por status e classe ABC, limites configuráveis de destaque visual (`|R$| >` e `|Un| >`), ordenação por coluna e paginação de 100 itens por página.
+- **Relatórios e Exportação (`Relatórios`)**: 5 relatórios Excel (`.xlsx`) com aba `Itens` + aba `Resumo` sincronizada com a análise (protegidos contra Formula Injection e com códigos em formato texto nativo `'s'`/`'@'`), além de 2 versões formatadas para impressão/PDF.
+- **Backup e Teste de Carga (`Configurações`)**: exportação e restauração transacional de backup completo (`.json`) com controle de `versaoSchema` e rollback automático em caso de falha, além de gerador embutido de teste de estresse (50k produtos / 100k bipagens).
+
+---
+
+## 🖼️ Screenshots
+
+> *Espaço reservado para capturas de tela da aplicação.*
+
+| Tela | Preview |
+| :--- | :--- |
+| **Início** (gestão de inventários) | `<!-- ![Tela Início](docs/screenshots/01-inicio.png) -->` |
+| **Importar** (mapeamento e validação) | `<!-- ![Tela Importar](docs/screenshots/02-importar.png) -->` |
+| **Contagem** (bipagem em tempo real) | `<!-- ![Tela Contagem](docs/screenshots/03-contagem.png) -->` |
+| **Divergências** (KPIs e Curva ABC) | `<!-- ![Tela Divergências](docs/screenshots/04-divergencias.png) -->` |
+| **Relatórios** (exportação Excel/PDF) | `<!-- ![Tela Relatórios](docs/screenshots/05-relatorios.png) -->` |
+
+---
+
+## 🚀 Como Rodar
+
+Não há etapa de build nem dependências de runtime.
+
+### Opção 1 — Direto no navegador (`file://`)
+1. Baixe ou clone este repositório.
+2. Abra o arquivo `index.html` com duplo clique em qualquer navegador moderno (Chrome, Edge ou Firefox).
+
+### Opção 2 — Servidor HTTP local (`http.server`)
+Recomendado caso queira testar sob uma origem HTTP (`http://localhost:8000`):
+
+```bash
+python -m http.server 8000
+```
+
+Depois acesse `http://localhost:8000` no navegador.
+
+---
+
+## 📄 Formato da Planilha de Importação
+
+Você pode baixar um exemplo pronto clicando em **Baixar planilha-modelo** na tela **Importar**, ou importar arquivos `.xlsx`, `.xls` ou `.csv` contendo as seguintes colunas (os nomes são detectados automaticamente por *aliases* e podem ser mapeados manualmente):
+
+| Coluna | Obrigatória | Regras e Exemplo |
+| :--- | :---: | :--- |
+| **Código Interno** | Sim | Texto preservando zeros à esquerda (ex.: `P00001`). Não pode ficar em branco. |
+| **EAN** | Sim | Texto preservando zeros à esquerda (ex.: `0789123456789`). Rejeita vazio, duplicado e notação científica (`7.89E+12`). |
+| **Descrição** | Sim | Nome do produto (ex.: `Arroz Branco Tipo 1 5kg`). Não pode ficar em branco. |
+| **Categoria** | Não | Departamento/seção (padrão: `Geral`). |
+| **Localização** | Não | Corredor/gôndola em maiúsculas (padrão: `-`). |
+| **Qtd Estoque** | Sim | Inteiro `>= 0`. Rejeita vazios, negativos, textos e quantidades fracionárias (`5,5`). |
+| **Custo Unitário** | Não | Decimal `>= 0` (padrão: `0`). Aceita padrão BR (`R$ 1.234,56`) e ponto (`1234.56`). Rejeita negativos e textos. |
+
+---
+
+## 📐 Regras de Negócio Resumidas
+
+- **Diferenças por item**:
+  - `difQtd = qtdContada - qtdEstoque`
+  - `difValor = round(difQtd * custoUnitario, 2)`
+  - `difPct = (difQtd / qtdEstoque) * 100` (quando `qtdEstoque > 0`; se `qtdEstoque === 0`, retorna `100%` se `qtdContada > 0` ou `0%` caso contrário).
+- **Precedência de Status**:
+  1. `NAO_CADASTRADO`: item avulso cadastrado durante a contagem (`cadastradoNaContagem`) ou EAN bipado inexistente no cadastro.
+  2. `NAO_CONTADO`: `qtdContada === 0` e `qtdEstoque > 0`.
+  3. `FALTA`: `difQtd < 0` (com `qtdContada > 0`).
+  4. `SOBRA`: `difQtd > 0`.
+  5. `OK`: `difQtd === 0`.
+- **Acuracidade do Estoque**: `(Itens OK / Total de Produtos Cadastrados) * 100` (exclui itens `NAO_CADASTRADO` do denominador).
+- **Curva ABC (Impacto Financeiro)**: calculada apenas sobre itens divergentes com `|difValor| > 0`, ordenados por `|difValor|` decrescente, avaliando o percentual acumulado **antes** de somar o item atual (`< 80%` Classe **A**, `>= 80%` e `< 95%` Classe **B**, `>= 95%` Classe **C**). Itens `OK`, itens com `difValor === 0` ou cenários com `totalImpacto === 0` recebem `-`.
+
+---
+
+## 🧪 Como Testar
+
+### Testes automatizados (Node.js 20+, zero dependências)
+```bash
+npm test
+```
+A suíte utiliza o runner nativo `node:test` e cobre:
+- `tests/normalizadores_importacao.test.js`: normalizadores de EAN/código, zeros à esquerda, notação científica, `parseQuantidade`, `parseCusto` e sanitização Excel.
+- `tests/analise_regras.test.js`: precedência de status, `difPct` com estoque `0`, fronteiras `80%`/`95%` da Curva ABC, `totalImpacto = 0`, avulsos e `calcularResumo`.
+- `tests/integracao_gabarito.test.js`: integração completa cruzando `dados_teste/estoque_teste_500.xlsx` com `dados_teste/bipagens_teste.txt` (13.999 bipagens) contra todas as 150 divergências e totais de `dados_teste/gabarito.txt`.
+
+### Testes manuais com a massa incluída (`dados_teste/`)
+1. Importe `dados_teste/estoque_com_erros.xlsx` e confirme a detecção de **70 erros** e **30 linhas válidas**.
+2. Importe `dados_teste/estoque_teste_500.xlsx` em modo **Substituir**.
+3. Na tela **Contagem**, clique em **⚡ Simular contagem (.txt)** e carregue `dados_teste/bipagens_teste.txt`.
+4. Na tela **Divergências**, valide **75,0% de acuracidade** (375 OK, 50 faltas parciais, 25 não contados, 50 sobras e 25 não cadastrados).
+
+*(Opcional)* Para regerar os arquivos de `dados_teste/` via Python:
+```bash
+pip install -r requirements.txt
+python tools/gerar_dados_teste.py
+```
+
+---
+
+## 🌐 Deploy no GitHub Pages
+
+Como o projeto é 100% estático na raiz (e inclui `.nojekyll`), o deploy no GitHub Pages não exige build:
+
+1. Crie um repositório no GitHub e envie o código da branch `main`:
+   ```bash
+   git remote add origin https://github.com/<SEU_USUARIO>/<SEU_REPOSITORIO>.git
+   git push -u origin main
+   ```
+2. No GitHub, acesse **Settings → Pages**.
+3. Em **Build and deployment → Source**, selecione **Deploy from a branch**.
+4. Escolha a branch **`main`** e a pasta **`/ (root)`**, e clique em **Save**.
+5. Em alguns instantes, a aplicação estará disponível em `https://<SEU_USUARIO>.github.io/<SEU_REPOSITORIO>/`.
+
+---
+
+## ⚠️ Limitações Conhecidas
+
+- **Armazenamento local por navegador/dispositivo**: os dados ficam no IndexedDB do navegador atual; não há sincronização multi-dispositivo nem consolidação automática entre múltiplos operadores simultâneos (faça backups `.json` regularmente).
+- **Sem backend ou autenticação**: projetado para operação local/offline de balcão ou coletor individual.
+- **Impressão/PDF limitada a 1.000 itens**: para inventários maiores, utilize a exportação Excel (`.xlsx`), que não tem limite de linhas.
+- **Indicadores não implementados**: não possui gráficos visuais, cálculo de acuracidade financeira sobre valor total do estoque, giro de estoque ou validação de dígito verificador EAN-13.
+- **Biblioteca SheetJS embutida**: `lib/xlsx.full.min.js` utiliza SheetJS CE `v0.18.5` localmente para funcionamento offline.
+- **Tema único escuro**: não há alternância para tema claro.
+
+---
+
+## 📝 Licença
+
+Distribuído sob a licença **MIT**. Consulte o arquivo [LICENSE](LICENSE) para mais detalhes.

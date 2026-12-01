@@ -1,0 +1,219 @@
+/* IndexedDB — API genérica. Expõe o objeto global DB. */
+const DB = (() => {
+  const NOME = 'inventario-db';
+  const VERSAO = 1;
+  let conexao = null;
+
+  /* Migrações incrementais do schema por versão (mantendo v1 atual) */
+  function migrarEstrutura(db, oldVersion) {
+    if (oldVersion < 1) {
+      if (!db.objectStoreNames.contains('inventarios')) {
+        const inv = db.createObjectStore('inventarios', { keyPath: 'id', autoIncrement: true });
+        inv.createIndex('status', 'status');
+      }
+
+      if (!db.objectStoreNames.contains('produtos')) {
+        const prod = db.createObjectStore('produtos', { keyPath: 'id', autoIncrement: true });
+        prod.createIndex('inventarioId', 'inventarioId');
+        prod.createIndex('inv_ean', ['inventarioId', 'ean']);
+        prod.createIndex('inv_codigo', ['inventarioId', 'codigo']);
+      }
+
+      if (!db.objectStoreNames.contains('bipagens')) {
+        const bip = db.createObjectStore('bipagens', { keyPath: 'id', autoIncrement: true });
+        bip.createIndex('inventarioId', 'inventarioId');
+        bip.createIndex('inv_ean', ['inventarioId', 'ean']);
+      }
+
+      if (!db.objectStoreNames.contains('configuracoes')) {
+        db.createObjectStore('configuracoes', { keyPath: 'chave' });
+      }
+
+      if (!db.objectStoreNames.contains('logs')) {
+        const logs = db.createObjectStore('logs', { keyPath: 'id', autoIncrement: true });
+        logs.createIndex('inventarioId', 'inventarioId');
+      }
+    }
+
+    // Futuras migrações incrementais:
+    // if (oldVersion < 2) { ... }
+  }
+
+  function tratarErroBanco(err) {
+    if (!err) return new Error('Erro desconhecido no banco de dados.');
+    if (err.name === 'QuotaExceededError') {
+      return new Error('Espaço em disco insuficiente no navegador (QuotaExceededError). Exporte um backup e limpe inventários antigos.');
+    }
+    return err;
+  }
+
+  function abrir() {
+    if (conexao) return Promise.resolve(conexao);
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(NOME, VERSAO);
+      req.onupgradeneeded = (e) => migrarEstrutura(req.result, e.oldVersion);
+      req.onsuccess = () => {
+        conexao = req.result;
+        conexao.onversionchange = () => {
+          conexao.close();
+          conexao = null;
+          alert('O banco de dados foi atualizado em outra aba ou janela. Por favor, recarregue a página.');
+        };
+        conexao.onclose = () => {
+          conexao = null;
+        };
+        resolve(conexao);
+      };
+      req.onerror = () => reject(tratarErroBanco(req.error));
+      req.onblocked = () => reject(new Error('Banco de dados bloqueado por outra aba aberta. Feche as outras abas e tente novamente.'));
+    });
+  }
+
+  const promessa = (req) => new Promise((res, rej) => {
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(tratarErroBanco(req.error));
+  });
+
+  async function store(nome, modo = 'readonly') {
+    const db = await abrir();
+    return db.transaction(nome, modo).objectStore(nome);
+  }
+
+  /* Seleciona a origem: o store ou um índice dele */
+  function origem(st, indice) { return indice ? st.index(indice) : st; }
+
+  const add = async (nome, valor) => promessa((await store(nome, 'readwrite')).add(valor));
+  const put = async (nome, valor) => promessa((await store(nome, 'readwrite')).put(valor));
+  const get = async (nome, chave) => promessa((await store(nome)).get(chave));
+  const remover = async (nome, chave) => promessa((await store(nome, 'readwrite')).delete(chave));
+  const clear = async (nome) => promessa((await store(nome, 'readwrite')).clear());
+
+  /* Limpa várias stores em uma única transação atômica */
+  async function clearMany(nomes) {
+    if (!Array.isArray(nomes) || nomes.length === 0) return;
+    const db = await abrir();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(nomes, 'readwrite');
+      for (let i = 0; i < nomes.length; i++) {
+        tx.objectStore(nomes[i]).clear();
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tratarErroBanco(tx.error));
+      tx.onabort = () => reject(tratarErroBanco(tx.error || new Error('Transação de limpeza múltipla abortada')));
+    });
+  }
+
+  /* getAll(nome) ou getAll(nome, 'indice', valorOuIntervalo) */
+  async function getAll(nome, indice, consulta) {
+    const st = await store(nome);
+    return promessa(origem(st, indice).getAll(consulta));
+  }
+
+  /* getOne(nome, indice, consulta): busca o primeiro registro que atende ao índice */
+  async function getOne(nome, indice, consulta) {
+    const st = await store(nome);
+    return promessa(origem(st, indice).get(consulta));
+  }
+
+  /* getLast(nome, indice, consulta, limite): busca os últimos N registros via cursor reverso O(limite) */
+  async function getLast(nome, indice, consulta, limite = 20) {
+    const db = await abrir();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(nome, 'readonly');
+      const st = tx.objectStore(nome);
+      const src = indice ? st.index(indice) : st;
+      const intervalo = consulta !== undefined ? IDBKeyRange.only(consulta) : null;
+      const req = src.openCursor(intervalo, 'prev');
+      const resultado = [];
+
+      req.onsuccess = (e) => {
+        const cursor = e.target.result;
+        if (cursor && resultado.length < limite) {
+          resultado.push(cursor.value);
+          cursor.continue();
+        } else {
+          resolve(resultado);
+        }
+      };
+      req.onerror = () => reject(tratarErroBanco(req.error));
+    });
+  }
+
+  /* count(nome) ou count(nome, 'indice', valorOuIntervalo) */
+  async function count(nome, indice, consulta) {
+    const st = await store(nome);
+    return promessa(origem(st, indice).count(consulta));
+  }
+
+  /* Remove registros que atendem a um índice/consulta (ex.: todos de um inventário) */
+  async function deleteWhere(nome, indice, consulta) {
+    const db = await abrir();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(nome, 'readwrite');
+      const st = tx.objectStore(nome);
+      const intervalo = consulta !== undefined ? IDBKeyRange.only(consulta) : null;
+      const req = (indice ? st.index(indice) : st).openKeyCursor(intervalo);
+      let removidos = 0;
+      req.onsuccess = (e) => {
+        const cursor = e.target.result;
+        if (cursor) {
+          st.delete(cursor.primaryKey);
+          removidos++;
+          cursor.continue();
+        }
+      };
+      tx.oncomplete = () => resolve(removidos);
+      tx.onerror = () => reject(tratarErroBanco(tx.error));
+      tx.onabort = () => reject(tratarErroBanco(tx.error || new Error('Transação de exclusão abortada')));
+    });
+  }
+
+  /* Insere vários registros em lotes para não estourar a memória nem travar a UI.
+     onProgresso(feitos, total) é chamado a cada lote concluído. */
+  async function addMany(nome, lista, onProgresso) {
+    if (!lista || lista.length === 0) {
+      if (onProgresso) onProgresso(0, 0);
+      return 0;
+    }
+    const db = await abrir();
+    const TAM_LOTE = 5000;
+    let feitos = 0;
+    for (let i = 0; i < lista.length; i += TAM_LOTE) {
+      const lote = lista.slice(i, i + TAM_LOTE);
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(nome, 'readwrite');
+        const st = tx.objectStore(nome);
+        for (let j = 0; j < lote.length; j++) {
+          st.add(lote[j]);
+        }
+        tx.oncomplete = () => {
+          feitos += lote.length;
+          if (onProgresso) onProgresso(feitos, lista.length);
+          resolve();
+        };
+        tx.onerror = () => reject(tratarErroBanco(tx.error));
+        tx.onabort = () => reject(tratarErroBanco(tx.error || new Error('Transação em lote abortada')));
+      });
+      // Permite repintura da UI entre lotes
+      await new Promise(r => setTimeout(r, 0));
+    }
+    return lista.length;
+  }
+
+  return {
+    VERSAO,
+    abrir,
+    add,
+    put,
+    get,
+    getOne,
+    getLast,
+    getAll,
+    delete: remover,
+    deleteWhere,
+    clear,
+    clearMany,
+    count,
+    addMany
+  };
+})();

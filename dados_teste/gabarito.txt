@@ -1,0 +1,160 @@
+GABARITO - bipagens_teste.txt (13999 bipagens, 500 produtos no estoque)
+Corretos: 375 | Faltando unidades: 50 | Sobrando: 50 | Nunca bipados: 25 | EANs inexistentes: 25
+
+=== FALTANDO UNIDADES (bipado < estoque) (50) ===
+P000014 | EAN 5608723430989 | Néctar de Pêssego Mais Sabor 6 un | estoque 40 | bipado 11 | diferença -29
+P000020 | EAN 0505331586921 | Sabão em Barra Vale Doce 1kg | estoque 54 | bipado 42 | diferença -12
+P000036 | EAN 7896284987761 | Limpador Multiuso Fazenda Real 6 un | estoque 23 | bipado 3 | diferença -20
+P000037 | EAN 7897996507520 | Mortadela Nutrimax 6 un | estoque 24 | bipado 15 | diferença -9
+P000040 | EAN 7907498941347 | Polpa de Fruta Dona Maria 5kg | estoque 48 | bipado 27 | diferença -21
+P000045 | EAN 7894210249945 | Feijão Preto Tio João 350ml | estoque 47 | bipado 27 | diferença -20
+P000053 | EAN 7899517187020 | Condicionador Pura Vida 250g | estoque 33 | bipado 4 | diferença -29
+P000057 | EAN 7896474367137 | Óleo de Soja Santa Clara 900ml | estoque 21 | bipado 18 | diferença -3
+P000065 | EAN 7891020539501 | Pizza Congelada Tio João 500ml | estoque 36 | bipado 32 | diferença -4
+P000072 | EAN 7890183667526 | Carne Moída Campo Verde 1kg | estoque 41 | bipado 12 | diferença -29
+P000075 | EAN 7895160607151 | Azeite de Oliva Tio João 350ml | estoque 48 | bipado 25 | diferença -23
+P000083 | EAN 7892141888059 | Milho Verde Bom Gosto 350ml | estoque 41 | bipado 39 | diferença -2
+P000086 | EAN 7894782613755 | Sabão em Pó Nutrimax 400g | estoque 28 | bipado 8 | diferença -20
+P000097 | EAN 5607271551887 | Pizza Congelada Campo Verde 1kg | estoque 53 | bipado 50 | diferença -3
+P000119 | EAN 7890174268411 | Desinfetante Brilhante 1,5L | estoque 42 | bipado 18 | diferença -24
+P000135 | EAN 0182339845467 | Carne Moída Mais Sabor 2kg | estoque 28 | bipado 12 | diferença -16
+P000151 | EAN 7893341918256 | Hambúrguer Bovino Santa Clara 12 un | estoque 19 | bipado 6 | diferença -13
+P000159 | EAN 9781684577590 | Cotonete Vale Doce 2L | estoque 43 | bipado 12 | diferença -31
+P000194 | EAN 0586938068683 | Biscoito Recheado Brilhante 500g | estoque 59 | bipado 12 | diferença -47
+P000213 | EAN 7899090100164 | Banana Prata Vale Doce 500ml | estoque 19 | bipado 18 | diferença -1
+P000230 | EAN 7897198386381 | Bacon Bom Gosto 250g | estoque 27 | bipado 7 | diferença -20
+P000231 | EAN 0439735989333 | Polpa de Fruta Fazenda Real 250g | estoque 14 | bipado 13 | diferença -1
+P000241 | EAN 0975523149133 | Biscoito Cream Cracker Campo Verde 500ml | estoque 31 | bipado 6 | diferença -25
+P000242 | EAN 9786205336458 | Enxaguante Bucal Dona Maria 1,5L | estoque 32 | bipado 25 | diferença -7
+P000251 | EAN 7896210388624 | Energético Santa Clara 400g | estoque 60 | bipado 26 | diferença -34
+P000259 | EAN 7893769042687 | Peito de Frango Fazenda Real 500ml | estoque 24 | bipado 18 | diferença -6
+P000265 | EAN 7894347955276 | Água Sanitária Fazenda Real 500ml | estoque 26 | bipado 7 | diferença -19
+P000278 | EAN 0618723460133 | Feijão Carioca Gran Casa 1kg | estoque 18 | bipado 3 | diferença -15
+P000285 | EAN 7897310967894 | Macarrão Espaguete Dona Maria 250g | estoque 26 | bipado 7 | diferença -19
+P000288 | EAN 7898528975589 | Shampoo Dona Maria 2kg | estoque 29 | bipado 26 | diferença -3
+P000291 | EAN 9784196931577 | Creme de Leite Bom Gosto 350ml | estoque 41 | bipado 6 | diferença -35
+P000303 | EAN 5006647423122 | Arroz Branco Mais Sabor 1L | estoque 41 | bipado 35 | diferença -6
+P000313 | EAN 7899501455616 | Farinha de Trigo Santa Clara 2kg | estoque 21 | bipado 17 | diferença -4
+P000334 | EAN 7899500975191 | Chá Gelado Nutrimax 12 un | estoque 49 | bipado 9 | diferença -40
+P000339 | EAN 7892395041026 | Batata Frita Congelada Bom Gosto 6 un | estoque 33 | bipado 16 | diferença -17
+P000342 | EAN 5600106181754 | Vinho Tinto Suave Dona Maria 1L | estoque 5 | bipado 2 | diferença -3
+P000346 | EAN 7890064256900 | Laranja Pera Sabor Caseiro Pct 10 un | estoque 30 | bipado 8 | diferença -22
+P000374 | EAN 4004266299129 | Extrato de Tomate Serra Azul 12 un | estoque 7 | bipado 4 | diferença -3
+P000379 | EAN 7900284576525 | Shampoo Tio João 1,5L | estoque 56 | bipado 40 | diferença -16
+P000383 | EAN 7898938911900 | Aveia em Flocos Nutrimax 1,5L | estoque 13 | bipado 6 | diferença -7
+P000406 | EAN 7894815698575 | Carne Moída Gran Casa 500g | estoque 43 | bipado 7 | diferença -36
+P000414 | EAN 7896449485620 | Macarrão Espaguete Pura Vida 500ml | estoque 38 | bipado 27 | diferença -11
+P000415 | EAN 7893207427618 | Absorvente Sabor Caseiro 5kg | estoque 31 | bipado 19 | diferença -12
+P000421 | EAN 0857327881474 | Iogurte Natural Vale Doce 12 un | estoque 54 | bipado 22 | diferença -32
+P000433 | EAN 7895521376030 | Limão Tahiti Pura Vida 500g | estoque 21 | bipado 11 | diferença -10
+P000444 | EAN 7899756792283 | Arroz Integral Vale Doce Pct 10 un | estoque 12 | bipado 9 | diferença -3
+P000462 | EAN 9789907676990 | Creme de Leite Mais Sabor 12 un | estoque 36 | bipado 13 | diferença -23
+P000479 | EAN 7897412182096 | Manteiga Campo Verde 1L | estoque 7 | bipado 5 | diferença -2
+P000487 | EAN 7893083708160 | Sal Refinado Dona Maria 6 un | estoque 41 | bipado 18 | diferença -23
+P000500 | EAN 0166918362644 | Sal Refinado Bom Gosto 2kg | estoque 37 | bipado 19 | diferença -18
+
+=== SOBRANDO UNIDADES (bipado > estoque) (50) ===
+P000002 | EAN 4004026542359 | Fio Dental Vale Doce 350ml | estoque 57 | bipado 67 | diferença +10
+P000005 | EAN 7896413953766 | Presunto Fatiado Bom Gosto 250g | estoque 19 | bipado 21 | diferença +2
+P000012 | EAN 4007010651334 | Biscoito Cream Cracker Vale Doce 1,5L | estoque 14 | bipado 17 | diferença +3
+P000019 | EAN 7894278680117 | Refrigerante Cola Fazenda Real 1kg | estoque 5 | bipado 6 | diferença +1
+P000021 | EAN 4006342160736 | Presunto Fatiado Dona Maria 1L | estoque 55 | bipado 70 | diferença +15
+P000030 | EAN 7899096705462 | Leite Integral Bom Gosto 12 un | estoque 50 | bipado 63 | diferença +13
+P000033 | EAN 9781003309239 | Sardinha em Lata Sabor Caseiro 1,5L | estoque 16 | bipado 21 | diferença +5
+P000049 | EAN 7898247710935 | Esponja de Cozinha Mais Sabor 250g | estoque 3 | bipado 5 | diferença +2
+P000077 | EAN 0188355231246 | Água com Gás Mais Sabor 2kg | estoque 41 | bipado 48 | diferença +7
+P000079 | EAN 0541199867987 | Desinfetante Pura Vida 6 un | estoque 54 | bipado 55 | diferença +1
+P000094 | EAN 7895964016586 | Cream Cheese Pura Vida 1,5L | estoque 12 | bipado 14 | diferença +2
+P000095 | EAN 0556909275570 | Absorvente Sabor Caseiro 1kg | estoque 11 | bipado 14 | diferença +3
+P000096 | EAN 7890278681444 | Leite Condensado Nutrimax 350ml | estoque 21 | bipado 28 | diferença +7
+P000109 | EAN 7896940974999 | Leite Integral Fazenda Real 1L | estoque 13 | bipado 14 | diferença +1
+P000110 | EAN 0130756263685 | Alface Crespa Dona Maria 350ml | estoque 58 | bipado 66 | diferença +8
+P000116 | EAN 9782400499158 | Pão de Forma Gran Casa 2L | estoque 34 | bipado 35 | diferença +1
+P000120 | EAN 7899568783394 | Batata Frita Congelada Dona Maria 6 un | estoque 31 | bipado 38 | diferença +7
+P000136 | EAN 7891016668703 | Vinho Tinto Suave Bom Gosto 900ml | estoque 34 | bipado 35 | diferença +1
+P000186 | EAN 7905156915457 | Tomate Italiano Mais Sabor 500g | estoque 44 | bipado 54 | diferença +10
+P000212 | EAN 7897532603327 | Desodorante Aerosol Vale Doce 1kg | estoque 13 | bipado 15 | diferença +2
+P000221 | EAN 7891753540836 | Milho Verde Gran Casa Pct 10 un | estoque 55 | bipado 63 | diferença +8
+P000235 | EAN 9788408588771 | Desodorante Aerosol Vale Doce 500g | estoque 35 | bipado 42 | diferença +7
+P000236 | EAN 9783361386129 | Sardinha em Lata Tio João 200g | estoque 8 | bipado 10 | diferença +2
+P000246 | EAN 7897005184490 | Açúcar Refinado Tio João 1,5L | estoque 44 | bipado 50 | diferença +6
+P000252 | EAN 0298068650866 | Sardinha em Lata Tio João 500g | estoque 53 | bipado 60 | diferença +7
+P000261 | EAN 7896588043415 | Polpa de Fruta Serra Azul 350ml | estoque 38 | bipado 45 | diferença +7
+P000264 | EAN 7898085627181 | Detergente Líquido Tio João 12 un | estoque 46 | bipado 55 | diferença +9
+P000287 | EAN 7893383928862 | Lasanha Congelada Campo Verde 350ml | estoque 46 | bipado 47 | diferença +1
+P000297 | EAN 7898338848790 | Extrato de Tomate Pura Vida 200g | estoque 27 | bipado 31 | diferença +4
+P000299 | EAN 7897981238781 | Requeijão Cremoso Tio João 500g | estoque 18 | bipado 23 | diferença +5
+P000307 | EAN 7890347644721 | Lasanha Congelada Tio João 2L | estoque 47 | bipado 55 | diferença +8
+P000321 | EAN 7891823076814 | Saco de Lixo Nutrimax 1L | estoque 24 | bipado 30 | diferença +6
+P000324 | EAN 7891662997950 | Biscoito Cream Cracker Sabor Caseiro 500g | estoque 8 | bipado 9 | diferença +1
+P000326 | EAN 0715772459924 | Desodorante Aerosol Pura Vida Pct 10 un | estoque 28 | bipado 31 | diferença +3
+P000327 | EAN 4008769639383 | Cenoura Tio João 400g | estoque 24 | bipado 30 | diferença +6
+P000348 | EAN 7890634615717 | Cebola Brilhante 5kg | estoque 11 | bipado 14 | diferença +3
+P000351 | EAN 7891117993131 | Pão de Forma Pura Vida 2kg | estoque 10 | bipado 11 | diferença +1
+P000354 | EAN 7899092791452 | Energético Vale Doce 350ml | estoque 15 | bipado 16 | diferença +1
+P000356 | EAN 7896459701086 | Pão de Forma Brilhante 1,5L | estoque 10 | bipado 12 | diferença +2
+P000357 | EAN 7895315313630 | Energético Santa Clara 1L | estoque 33 | bipado 36 | diferença +3
+P000359 | EAN 7895349292987 | Extrato de Tomate Pura Vida 12 un | estoque 57 | bipado 71 | diferença +14
+P000372 | EAN 7899398343010 | Hambúrguer Bovino Fazenda Real 400g | estoque 35 | bipado 36 | diferença +1
+P000386 | EAN 7896317520712 | Batata Frita Congelada Bom Gosto 12 un | estoque 10 | bipado 11 | diferença +1
+P000396 | EAN 7891919541981 | Atum em Lata Vale Doce 350ml | estoque 53 | bipado 59 | diferença +6
+P000404 | EAN 7890348645185 | Queijo Mussarela Sabor Caseiro 250g | estoque 3 | bipado 4 | diferença +1
+P000408 | EAN 7893165266939 | Macarrão Parafuso Brilhante 1L | estoque 43 | bipado 51 | diferença +8
+P000428 | EAN 5604671795767 | Limpador Multiuso Santa Clara 1L | estoque 25 | bipado 32 | diferença +7
+P000475 | EAN 7899284044564 | Escova Dental Nutrimax 500ml | estoque 33 | bipado 44 | diferença +11
+P000480 | EAN 4005802566217 | Leite Condensado Tio João 400g | estoque 27 | bipado 34 | diferença +7
+P000483 | EAN 7896762916030 | Carne Moída Bom Gosto 2kg | estoque 59 | bipado 69 | diferença +10
+
+=== NUNCA BIPADOS (bipado = 0) (25) ===
+P000059 | EAN 7891456232854 | Extrato de Tomate Sabor Caseiro 1,5L | estoque 19 | bipado 0 | diferença -19
+P000062 | EAN 7898267586923 | Milho Verde Campo Verde 500g | estoque 42 | bipado 0 | diferença -42
+P000108 | EAN 7899526949589 | Creme de Leite Tio João 1kg | estoque 48 | bipado 0 | diferença -48
+P000123 | EAN 7891704622659 | Refrigerante Guaraná Tio João 250g | estoque 58 | bipado 0 | diferença -58
+P000125 | EAN 7895243106908 | Requeijão Cremoso Gran Casa 350ml | estoque 5 | bipado 0 | diferença -5
+P000126 | EAN 7893830284398 | Sabonete Bom Gosto 250g | estoque 18 | bipado 0 | diferença -18
+P000129 | EAN 7895183046999 | Água com Gás Brilhante 400g | estoque 49 | bipado 0 | diferença -49
+P000156 | EAN 7890783613404 | Sardinha em Lata Gran Casa 1,5L | estoque 31 | bipado 0 | diferença -31
+P000165 | EAN 7896523413891 | Mamão Formosa Serra Azul 2L | estoque 52 | bipado 0 | diferença -52
+P000169 | EAN 7896303161790 | Cotonete Brilhante 400g | estoque 10 | bipado 0 | diferença -10
+P000176 | EAN 5606199062345 | Feijão Preto Tio João 1kg | estoque 23 | bipado 0 | diferença -23
+P000190 | EAN 7891152621815 | Presunto Fatiado Nutrimax 200g | estoque 48 | bipado 0 | diferença -48
+P000233 | EAN 5009851583286 | Cotonete Santa Clara 900ml | estoque 37 | bipado 0 | diferença -37
+P000234 | EAN 7894398780155 | Açúcar Cristal Bom Gosto 1L | estoque 18 | bipado 0 | diferença -18
+P000240 | EAN 5008222394315 | Vinho Tinto Suave Serra Azul 1,5L | estoque 32 | bipado 0 | diferença -32
+P000258 | EAN 7892146566938 | Arroz Integral Fazenda Real 350ml | estoque 38 | bipado 0 | diferença -38
+P000275 | EAN 7896634163890 | Carne Moída Vale Doce 350ml | estoque 44 | bipado 0 | diferença -44
+P000295 | EAN 7899116655357 | Água Mineral Mais Sabor 12 un | estoque 13 | bipado 0 | diferença -13
+P000325 | EAN 0717477332946 | Laranja Pera Santa Clara 1kg | estoque 14 | bipado 0 | diferença -14
+P000345 | EAN 7897128639174 | Amaciante Santa Clara 2L | estoque 7 | bipado 0 | diferença -7
+P000375 | EAN 7894628792323 | Limpador Multiuso Campo Verde 200g | estoque 34 | bipado 0 | diferença -34
+P000401 | EAN 0159416516237 | Aveia em Flocos Pura Vida 200g | estoque 50 | bipado 0 | diferença -50
+P000420 | EAN 7891583776740 | Bebida Láctea Nutrimax 1kg | estoque 51 | bipado 0 | diferença -51
+P000455 | EAN 7890175370304 | Creme de Leite Fazenda Real 2L | estoque 8 | bipado 0 | diferença -8
+P000482 | EAN 7897779014757 | Creme Dental Tio João 1L | estoque 42 | bipado 0 | diferença -42
+
+=== EANs INEXISTENTES NO CADASTRO (25) ===
+EAN 0361267251674 | bipado 3x
+EAN 0424024798192 | bipado 1x
+EAN 0473093857484 | bipado 2x
+EAN 0881351952992 | bipado 1x
+EAN 0941619420325 | bipado 1x
+EAN 5002620027158 | bipado 1x
+EAN 5009927552055 | bipado 2x
+EAN 5609792473310 | bipado 1x
+EAN 7890131634921 | bipado 3x
+EAN 7890377508543 | bipado 1x
+EAN 7892328193402 | bipado 3x
+EAN 7892899598576 | bipado 1x
+EAN 7893704473323 | bipado 2x
+EAN 7894082409652 | bipado 3x
+EAN 7894230194294 | bipado 2x
+EAN 7894371183522 | bipado 1x
+EAN 7894542272093 | bipado 1x
+EAN 7895656608631 | bipado 2x
+EAN 7895790231153 | bipado 2x
+EAN 7896335679577 | bipado 2x
+EAN 7896941449007 | bipado 1x
+EAN 7900088548278 | bipado 1x
+EAN 7903288120930 | bipado 2x
+EAN 9780849680090 | bipado 1x
+EAN 9785150514034 | bipado 3x

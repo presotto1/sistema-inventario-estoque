@@ -1,0 +1,9 @@
+{
+  "name": "sistema-inventario-estoque",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sistema client-side de conferência, contagem e auditoria de estoque",
+  "scripts": {
+    "test": "node --test tests"
+  }
+}

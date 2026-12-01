@@ -1,0 +1,99 @@
+GABARITO DE ERROS - estoque_com_erros.xlsx
+EAN vazio: 15
+EAN duplicado: 15
+Quantidade com texto: 15
+Custo negativo: 15
+Espaços nos códigos: 20
+EAN em notação científica: 10
+Linhas sem erro (controle): 10
+
+Custo negativo               linha Excel   4 | P000003  | Custo = -9.01
+Custo negativo               linha Excel  14 | P000013  | Custo = -26.23
+Custo negativo               linha Excel  21 | P000020  | Custo = -9.31
+Custo negativo               linha Excel  25 | P000024  | Custo = -11.3
+Custo negativo               linha Excel  27 | P000026  | Custo = -6.6
+Custo negativo               linha Excel  34 | P000033  | Custo = -34.34
+Custo negativo               linha Excel  41 | P000040  | Custo = -22.41
+Custo negativo               linha Excel  47 | P000046  | Custo = -21.27
+Custo negativo               linha Excel  48 | P000047  | Custo = -2.47
+Custo negativo               linha Excel  56 | P000055  | Custo = -14.81
+Custo negativo               linha Excel  65 | P000064  | Custo = -2.45
+Custo negativo               linha Excel  67 | P000066  | Custo = -8.78
+Custo negativo               linha Excel  82 | P000081  | Custo = -32.5
+Custo negativo               linha Excel  83 | P000082  | Custo = -27.13
+Custo negativo               linha Excel  93 | P000092  | Custo = -15.1
+EAN duplicado                linha Excel  16 | P000015  | EAN 7895756796641 igual ao de P000088 (linha 89)
+EAN duplicado                linha Excel  26 | P000025  | EAN 7899190697939 igual ao de P000044 (linha 45)
+EAN duplicado                linha Excel  35 | P000034  | EAN 7902063644098 igual ao de P000036 (linha 37)
+EAN duplicado                linha Excel  38 | P000037  | EAN 7896808814894 igual ao de P000002 (linha 3)
+EAN duplicado                linha Excel  39 | P000038  | EAN 7894336476973 igual ao de P000094 (linha 95)
+EAN duplicado                linha Excel  40 | P000039  | EAN 0035683329568 igual ao de P000016 (linha 17)
+EAN duplicado                linha Excel  42 | P000041  | EAN 7894336476973 igual ao de P000094 (linha 95)
+EAN duplicado                linha Excel  44 | P000043  | EAN 7899190697939 igual ao de P000044 (linha 45)
+EAN duplicado                linha Excel  50 | P000049  | EAN 7899190697939 igual ao de P000044 (linha 45)
+EAN duplicado                linha Excel  53 | P000052  | EAN 7892270792739 igual ao de P000035 (linha 36)
+EAN duplicado                linha Excel  63 | P000062  | EAN 7902063644098 igual ao de P000036 (linha 37)
+EAN duplicado                linha Excel  80 | P000079  | EAN 7896808814894 igual ao de P000002 (linha 3)
+EAN duplicado                linha Excel  91 | P000090  | EAN 4000933866410 igual ao de P000058 (linha 59)
+EAN duplicado                linha Excel 100 | P000099  | EAN 7894336476973 igual ao de P000094 (linha 95)
+EAN duplicado                linha Excel 101 | P000100  | EAN 7895756796641 igual ao de P000088 (linha 89)
+EAN em notação científica    linha Excel   2 | P000001  | EAN original 7894914552471 gravado como número 7.89491E+12
+EAN em notação científica    linha Excel   9 | P000008  | EAN original 7899759243997 gravado como número 7.89976E+12
+EAN em notação científica    linha Excel  15 | P000014  | EAN original 7897855985698 gravado como número 7.89786E+12
+EAN em notação científica    linha Excel  22 | P000021  | EAN original 7893197521440 gravado como número 7.89320E+12
+EAN em notação científica    linha Excel  32 | P000031  | EAN original 5604364610988 gravado como número 5.60436E+12
+EAN em notação científica    linha Excel  33 | P000032  | EAN original 7893705616279 gravado como número 7.89371E+12
+EAN em notação científica    linha Excel  55 | P000054  | EAN original 7897444403817 gravado como número 7.89744E+12
+EAN em notação científica    linha Excel  60 | P000059  | EAN original 7898400604316 gravado como número 7.89840E+12
+EAN em notação científica    linha Excel  94 | P000093  | EAN original 7896797090064 gravado como número 7.89680E+12
+EAN em notação científica    linha Excel  96 | P000095  | EAN original 7892337807215 gravado como número 7.89234E+12
+EAN vazio                    linha Excel   5 | P000004  | EAN em branco
+EAN vazio                    linha Excel  10 | P000009  | EAN em branco
+EAN vazio                    linha Excel  11 | P000010  | EAN em branco
+EAN vazio                    linha Excel  20 | P000019  | EAN em branco
+EAN vazio                    linha Excel  24 | P000023  | EAN em branco
+EAN vazio                    linha Excel  28 | P000027  | EAN em branco
+EAN vazio                    linha Excel  30 | P000029  | EAN em branco
+EAN vazio                    linha Excel  73 | P000072  | EAN em branco
+EAN vazio                    linha Excel  75 | P000074  | EAN em branco
+EAN vazio                    linha Excel  77 | P000076  | EAN em branco
+EAN vazio                    linha Excel  81 | P000080  | EAN em branco
+EAN vazio                    linha Excel  84 | P000083  | EAN em branco
+EAN vazio                    linha Excel  90 | P000089  | EAN em branco
+EAN vazio                    linha Excel  92 | P000091  | EAN em branco
+EAN vazio                    linha Excel  99 | P000098  | EAN em branco
+Espaços nos códigos          linha Excel  12 | P000011  | Código=' P000011 ' EAN='7890555093335'
+Espaços nos códigos          linha Excel  18 | P000017  | Código='P000017 ' EAN='7897270807599'
+Espaços nos códigos          linha Excel  19 | P00 0018 | Código='P00 0018' EAN='7898926951703'
+Espaços nos códigos          linha Excel  29 | P000028  | Código=' P000028' EAN=' 9783248605244'
+Espaços nos códigos          linha Excel  43 | P000042  | Código='P000042 ' EAN='7897166019181'
+Espaços nos códigos          linha Excel  46 | P000045  | Código='P000045 ' EAN='7899134793369 '
+Espaços nos códigos          linha Excel  51 | P000050  | Código=' P000050' EAN=' 7890590388465'
+Espaços nos códigos          linha Excel  52 | P000051  | Código='P000051' EAN=' 7894024319476'
+Espaços nos códigos          linha Excel  57 | P000056  | Código=' P000056 ' EAN='7898099961318'
+Espaços nos códigos          linha Excel  58 | P000057  | Código=' P000057' EAN='4006741230351'
+Espaços nos códigos          linha Excel  61 | P000060  | Código=' P000060' EAN='5608394342918'
+Espaços nos códigos          linha Excel  62 | P000061  | Código='P000061' EAN=' 7891592913440 '
+Espaços nos códigos          linha Excel  64 | P000063  | Código='P000063' EAN='7893514424843 '
+Espaços nos códigos          linha Excel  68 | P00 0067 | Código='P00 0067' EAN=' 5005888836296'
+Espaços nos códigos          linha Excel  71 | P000070  | Código='P000070' EAN=' 7896658469244 '
+Espaços nos códigos          linha Excel  72 | P000071  | Código='P000071 ' EAN='7906793737259'
+Espaços nos códigos          linha Excel  74 | P000073  | Código=' P000073' EAN=' 9780109022608 '
+Espaços nos códigos          linha Excel  79 | P000078  | Código='P000078' EAN=' 5006058974046'
+Espaços nos códigos          linha Excel  87 | P000086  | Código=' P000086' EAN='7897014475435'
+Espaços nos códigos          linha Excel  98 | P000097  | Código='P000097' EAN='0462341844475 '
+Quantidade com texto         linha Excel   6 | P000005  | Qtd = '5,5x'
+Quantidade com texto         linha Excel   7 | P000006  | Qtd = 'vinte e cinco'
+Quantidade com texto         linha Excel   8 | P000007  | Qtd = 'N/D'
+Quantidade com texto         linha Excel  13 | P000012  | Qtd = '12 un'
+Quantidade com texto         linha Excel  23 | P000022  | Qtd = '12 un'
+Quantidade com texto         linha Excel  31 | P000030  | Qtd = '--'
+Quantidade com texto         linha Excel  49 | P000048  | Qtd = '--'
+Quantidade com texto         linha Excel  54 | P000053  | Qtd = 'vinte e cinco'
+Quantidade com texto         linha Excel  69 | P000068  | Qtd = 'N/D'
+Quantidade com texto         linha Excel  70 | P000069  | Qtd = 'caixa'
+Quantidade com texto         linha Excel  76 | P000075  | Qtd = 'abc'
+Quantidade com texto         linha Excel  78 | P000077  | Qtd = '5,5x'
+Quantidade com texto         linha Excel  86 | P000085  | Qtd = 'dez'
+Quantidade com texto         linha Excel  88 | P000087  | Qtd = '12 un'
+Quantidade com texto         linha Excel  97 | P000096  | Qtd = '5,5x'

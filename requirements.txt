@@ -1,0 +1,4 @@
+# Dependências opcionais apenas para gerar datasets sintéticos via tools/gerar_dados_teste.py
+# A aplicação web (index.html) NÃO depende de Python nem de pacotes externos.
+pandas>=2.0.0
+openpyxl>=3.1.0

@@ -1,0 +1,28 @@
+# Sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Node (nenhuma dependência de runtime; proteção caso alguém rode npm install)
+node_modules/
+npm-debug.log*
+
+# Python (script opcional tools/gerar_dados_teste.py)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Backups e exportações locais geradas pelo usuário
+backup_inventario_*.json
+relatorio_*.xlsx
+erros_importacao_estoque.xlsx
+planilha_modelo_estoque.xlsx

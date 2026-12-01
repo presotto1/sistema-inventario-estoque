@@ -17,10 +17,10 @@ Este sistema resolve essas dores oferecendo:
 
 ## ✨ Funcionalidades
 
-- **Gestão de Inventários (`Início`)**: criação, seleção, encerramento em modo somente leitura (com oferta automática de backup JSON) e exclusão protegida por digitação do nome do inventário. Solicita armazenamento persistente (`navigator.storage.persist()`) sem bloquear o boot.
+- **Gestão de Inventários (`Início`)**: criação, seleção, encerramento em modo somente leitura (com oferta automática de backup JSON), exclusão protegida por digitação do nome do inventário e botão **⚡ Carregar Demo (500 SKUs)** que popula em 1 clique um inventário determinístico completo em memória (sem `fetch()`, 100% funcional em `file://` e GitHub Pages). Solicita armazenamento persistente (`navigator.storage.persist()`) sem bloquear o boot.
 - **Importação de Estoque (`Importar`)**: leitura de `.xlsx`, `.xls` e `.csv` via SheetJS local, pré-visualização das primeiras 20 linhas, mapeamento automático e memorizado de colunas, detecção de coluna duplicada, modos **Substituir** (com aviso e confirmação caso já existam bipagens) e **Mesclar**, validação linha a linha, exportação da lista completa de erros em `.xlsx` e download de planilha-modelo.
 - **Contagem / Bipagem (`Contagem`)**: foco persistente para leitores ópticos HID, fila assíncrona anti-concorrência, proteção contra leitura duplicada `< 1s`, multiplicadores rápidos (`x1` a `x24` ou livre até `9.999`), feedback sonoro sintetizado via Web Audio API, cadastro manual de itens avulsos, edição via modal customizado, desfazer/excluir com limpeza de avulso órfão e simulador em lote (`.txt`).
-- **Análise de Divergências (`Divergências`)**: cruzamento automático estoque × contagem, cards de KPI (acuracidade, faltas, sobras, saldo líquido e Curva ABC), busca com *debounce*, filtros por status e classe ABC, limites configuráveis de destaque visual (`|R$| >` e `|Un| >`), ordenação por coluna e paginação de 100 itens por página.
+- **Análise de Divergências (`Divergências`)**: cruzamento automático estoque × contagem, cards de KPI (**Acuracidade por SKU e Acuracidade Financeira**, faltas, sobras, saldo líquido e Curva ABC), busca com *debounce*, filtros por status e classe ABC, limites configuráveis de destaque visual (`|R$| >` e `|Un| >`), ordenação por coluna e paginação de 100 itens por página.
 - **Relatórios e Exportação (`Relatórios`)**: 5 relatórios Excel (`.xlsx`) com aba `Itens` + aba `Resumo` sincronizada com a análise (protegidos contra Formula Injection e com códigos em formato texto nativo `'s'`/`'@'`), além de 2 versões formatadas para impressão/PDF.
 - **Backup e Teste de Carga (`Configurações`)**: exportação e restauração transacional de backup completo (`.json`) com controle de `versaoSchema` e rollback automático em caso de falha, além de gerador embutido de teste de estresse (50k produtos / 100k bipagens).
 
@@ -87,7 +87,8 @@ Você pode baixar um exemplo pronto clicando em **Baixar planilha-modelo** na te
   3. `FALTA`: `difQtd < 0` (com `qtdContada > 0`).
   4. `SOBRA`: `difQtd > 0`.
   5. `OK`: `difQtd === 0`.
-- **Acuracidade do Estoque**: `(Itens OK / Total de Produtos Cadastrados) * 100` (exclui itens `NAO_CADASTRADO` do denominador).
+- **Acuracidade por SKU**: `(Itens OK / Total de Produtos Cadastrados) * 100` (exclui itens `NAO_CADASTRADO` do denominador).
+- **Acuracidade Financeira (%)**: `max(0, (1 - (Σ|difValor| dos cadastrados / Σ(qtdEstoque * custoUnitario) dos cadastrados)) * 100)` quando o valor total do estoque é `> 0` (caso contrário, `100%` se não houver divergências ou `0%` se houver).
 - **Curva ABC (Impacto Financeiro)**: calculada apenas sobre itens divergentes com `|difValor| > 0`, ordenados por `|difValor|` decrescente, avaliando o percentual acumulado **antes** de somar o item atual (`< 80%` Classe **A**, `>= 80%` e `< 95%` Classe **B**, `>= 95%` Classe **C**). Itens `OK`, itens com `difValor === 0` ou cenários com `totalImpacto === 0` recebem `-`.
 
 ---
@@ -102,6 +103,10 @@ A suíte utiliza o runner nativo `node:test` e cobre:
 - `tests/normalizadores_importacao.test.js`: normalizadores de EAN/código, zeros à esquerda, notação científica, `parseQuantidade`, `parseCusto` e sanitização Excel.
 - `tests/analise_regras.test.js`: precedência de status, `difPct` com estoque `0`, fronteiras `80%`/`95%` da Curva ABC, `totalImpacto = 0`, avulsos e `calcularResumo`.
 - `tests/integracao_gabarito.test.js`: integração completa cruzando `dados_teste/estoque_teste_500.xlsx` com `dados_teste/bipagens_teste.txt` (13.999 bipagens) contra todas as 150 divergências e totais de `dados_teste/gabarito.txt`.
+
+### Demonstração rápida (1 clique)
+1. Abra o sistema (`index.html` ou GitHub Pages) e clique em **⚡ Carregar Demo (500 SKUs)** na tela **Início**.
+2. Acesse **Divergências** e **Relatórios** para explorar KPIs (Acuracidade SKU e Financeira), Curva ABC, filtros, paginação e exportação Excel/PDF imediatamente, sem precisar subir planilhas.
 
 ### Testes manuais com a massa incluída (`dados_teste/`)
 1. Importe `dados_teste/estoque_com_erros.xlsx` e confirme a detecção de **70 erros** e **30 linhas válidas**.
@@ -138,7 +143,7 @@ Como o projeto é 100% estático na raiz (e inclui `.nojekyll`), o deploy no Git
 - **Armazenamento local por navegador/dispositivo**: os dados ficam no IndexedDB do navegador atual; não há sincronização multi-dispositivo nem consolidação automática entre múltiplos operadores simultâneos (faça backups `.json` regularmente).
 - **Sem backend ou autenticação**: projetado para operação local/offline de balcão ou coletor individual.
 - **Impressão/PDF limitada a 1.000 itens**: para inventários maiores, utilize a exportação Excel (`.xlsx`), que não tem limite de linhas.
-- **Indicadores não implementados**: não possui gráficos visuais, cálculo de acuracidade financeira sobre valor total do estoque, giro de estoque ou validação de dígito verificador EAN-13.
+- **Indicadores não implementados**: não possui gráficos visuais, giro de estoque ou validação de dígito verificador EAN-13 na importação.
 - **Biblioteca SheetJS embutida**: `lib/xlsx.full.min.js` utiliza SheetJS CE `v0.18.5` localmente para funcionamento offline.
 - **Tema único escuro**: não há alternância para tema claro.
 

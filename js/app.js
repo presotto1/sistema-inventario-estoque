@@ -146,6 +146,11 @@ const App = (() => {
   function ligarEventosInicio() {
     $('#inv-data').value = new Date().toLocaleDateString('sv-SE'); // AAAA-MM-DD local
 
+    const btnDemo = $('#btn-carregar-demo');
+    if (btnDemo) {
+      btnDemo.addEventListener('click', carregarDemonstracao);
+    }
+
     $('#form-novo').addEventListener('submit', async (e) => {
       e.preventDefault();
       const nome = $('#inv-nome').value.trim();
@@ -428,6 +433,202 @@ const App = (() => {
     }
   }
 
+  /* ---------- Demonstração 1-Clique (500 SKUs em memória, compatível com file://) ---------- */
+  const NOME_INV_DEMO = 'Demo — Inventário Supermercado';
+
+  function criarPrngDeterministico(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  function calcularDigitoEan13(base12) {
+    let soma = 0;
+    for (let i = 0; i < 12; i++) {
+      soma += Number(base12[i]) * (i % 2 === 0 ? 1 : 3);
+    }
+    return String((10 - (soma % 10)) % 10);
+  }
+
+  function gerarEan13Demo(rng, comZero) {
+    let base = comZero ? '0' : '789';
+    const faltam = 12 - base.length;
+    for (let i = 0; i < faltam; i++) {
+      base += String(Math.floor(rng() * 10));
+    }
+    return base + calcularDigitoEan13(base);
+  }
+
+  function gerarDadosDemo500(invId) {
+    const rng = criarPrngDeterministico(20260500);
+    const catalogo = [
+      { cat: 'Mercearia', cor: 'A', min: 3.5, max: 36.9, itens: ['Arroz Branco', 'Feijão Carioca', 'Macarrão Espaguete', 'Açúcar Refinado', 'Café Torrado', 'Óleo de Soja', 'Azeite de Oliva', 'Molho de Tomate', 'Farinha de Trigo', 'Aveia em Flocos'] },
+      { cat: 'Bebidas', cor: 'B', min: 2.5, max: 44.9, itens: ['Refrigerante Cola', 'Suco de Laranja', 'Água Mineral', 'Cerveja Pilsen', 'Energético', 'Chá Gelado', 'Água de Coco', 'Vinho Tinto Suave'] },
+      { cat: 'Laticínios', cor: 'C', min: 4.2, max: 42.0, itens: ['Leite Integral', 'Iogurte Natural', 'Queijo Mussarela', 'Requeijão Cremoso', 'Manteiga', 'Creme de Leite', 'Leite Condensado'] },
+      { cat: 'Limpeza', cor: 'D', min: 2.2, max: 29.9, itens: ['Detergente Líquido', 'Sabão em Pó', 'Amaciante', 'Desinfetante', 'Água Sanitária', 'Limpador Multiuso', 'Saco de Lixo'] },
+      { cat: 'Higiene Pessoal', cor: 'E', min: 2.9, max: 28.5, itens: ['Sabonete', 'Shampoo', 'Condicionador', 'Creme Dental', 'Desodorante Aerosol', 'Papel Higiênico'] },
+      { cat: 'Carnes e Frios', cor: 'F', min: 8.5, max: 54.9, itens: ['Presunto Fatiado', 'Linguiça Calabresa', 'Peito de Frango', 'Carne Moída', 'Bacon Defumado', 'Salame Italiano'] },
+      { cat: 'Padaria', cor: 'G', min: 4.0, max: 19.9, itens: ['Pão de Forma', 'Torrada Integral', 'Bolo de Cenoura', 'Bisnaguinha', 'Pão de Queijo'] },
+      { cat: 'Congelados', cor: 'H', min: 7.9, max: 39.9, itens: ['Lasanha Congelada', 'Pizza Mussarela', 'Batata Frita Congelada', 'Nuggets de Frango', 'Polpa de Fruta'] }
+    ];
+    const marcas = ['Sabor Caseiro', 'Campo Verde', 'Bom Gosto', 'Nutrimax', 'Fazenda Real', 'Vale Doce', 'Santa Clara', 'Serra Azul', 'Gran Casa'];
+    const tamanhos = ['200g', '400g', '500g', '1kg', '2kg', '5kg', '350ml', '500ml', '1L', '2L', '6 un', '12 un'];
+
+    const eansUsados = new Set();
+    const produtos = [];
+    for (let i = 1; i <= 500; i++) {
+      const grp = catalogo[Math.floor(rng() * catalogo.length)];
+      const nomeItem = grp.itens[Math.floor(rng() * grp.itens.length)];
+      const marca = marcas[Math.floor(rng() * marcas.length)];
+      const tam = tamanhos[Math.floor(rng() * tamanhos.length)];
+
+      const comZero = i % 7 === 0;
+      let ean = gerarEan13Demo(rng, comZero);
+      while (eansUsados.has(ean)) {
+        ean = gerarEan13Demo(rng, comZero);
+      }
+      eansUsados.add(ean);
+
+      const rua = String(Math.floor(rng() * 20) + 1).padStart(2, '0');
+      const nivel = Math.floor(rng() * 5) + 1;
+      const qtdEstoque = Math.floor(rng() * 51) + 5; // 5..55
+      const custoUnitario = Math.round((grp.min + rng() * (grp.max - grp.min)) * 100) / 100;
+
+      produtos.push({
+        inventarioId: invId,
+        codigo: `P${String(i).padStart(6, '0')}`,
+        ean,
+        descricao: `${nomeItem} ${marca} ${tam}`,
+        categoria: grp.cat,
+        localizacao: `${grp.cor}-${rua}-${nivel}`,
+        qtdEstoque,
+        custoUnitario
+      });
+    }
+
+    // Embaralhamento determinístico para distribuir: 375 OK, 50 Falta, 25 Não Contado, 50 Sobra + 25 Avulsos
+    const indices = Array.from({ length: 500 }, (_, idx) => idx);
+    for (let i = indices.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = indices[i];
+      indices[i] = indices[j];
+      indices[j] = tmp;
+    }
+
+    const tipoPorIdx = new Map();
+    for (let k = 0; k < 50; k++) tipoPorIdx.set(indices[k], 'FALTA');
+    for (let k = 50; k < 75; k++) tipoPorIdx.set(indices[k], 'NAO_CONTADO');
+    for (let k = 75; k < 125; k++) tipoPorIdx.set(indices[k], 'SOBRA');
+
+    const agoraMs = Date.now();
+    const bipagens = [];
+    let seq = 0;
+
+    for (let i = 0; i < produtos.length; i++) {
+      const p = produtos[i];
+      const tipo = tipoPorIdx.get(i) || 'OK';
+      let qtdContada = p.qtdEstoque;
+
+      if (tipo === 'NAO_CONTADO') {
+        qtdContada = 0;
+      } else if (tipo === 'FALTA') {
+        qtdContada = Math.max(1, p.qtdEstoque - (Math.floor(rng() * Math.min(12, p.qtdEstoque - 1)) + 1));
+      } else if (tipo === 'SOBRA') {
+        qtdContada = p.qtdEstoque + (Math.floor(rng() * 8) + 1);
+      }
+
+      if (qtdContada > 0) {
+        bipagens.push({
+          inventarioId: invId,
+          ean: p.ean,
+          codigo: p.codigo,
+          descricao: p.descricao,
+          quantidade: qtdContada,
+          operador: 'Demo',
+          local: p.localizacao,
+          dataHora: new Date(agoraMs - (600 - seq) * 1000).toISOString()
+        });
+        seq++;
+      }
+    }
+
+    // 25 itens avulsos (EANs válidos não presentes no cadastro, incluindo zeros à esquerda)
+    for (let a = 1; a <= 25; a++) {
+      let eanAvulso = gerarEan13Demo(rng, a % 4 === 0);
+      while (eansUsados.has(eanAvulso)) {
+        eanAvulso = gerarEan13Demo(rng, a % 4 === 0);
+      }
+      eansUsados.add(eanAvulso);
+      bipagens.push({
+        inventarioId: invId,
+        ean: eanAvulso,
+        codigo: 'INEXISTENTE',
+        descricao: '(Item não cadastrado)',
+        quantidade: (a % 3) + 1,
+        operador: 'Demo',
+        local: 'EXP-01',
+        dataHora: new Date(agoraMs - (600 - seq) * 1000).toISOString()
+      });
+      seq++;
+    }
+
+    return { produtos, bipagens };
+  }
+
+  async function carregarDemonstracao() {
+    const btn = $('#btn-carregar-demo');
+    if (btn) btn.disabled = true;
+
+    try {
+      const todos = await DB.getAll('inventarios');
+      const existente = todos.find(i => i.nome === NOME_INV_DEMO);
+
+      if (existente) {
+        const recriar = confirm(
+          `O inventário "${NOME_INV_DEMO}" já existe.\n\n` +
+          `Clique em OK para recriá-lo do zero ou Cancelar para apenas selecioná-lo.`
+        );
+        if (!recriar) {
+          await abrirInventario(existente.id);
+          await renderInicio();
+          toast('Inventário Demo selecionado! Abra "Divergências" ou "Relatórios" para explorar.');
+          return;
+        }
+      }
+
+      definirOperacaoEmAndamento(true);
+      let novoId = null;
+      try {
+        if (existente) {
+          await excluirInventario(existente.id);
+        }
+        const dataHoje = new Date().toLocaleDateString('sv-SE');
+        novoId = await criarInventario(NOME_INV_DEMO, dataHoje);
+
+        const { produtos, bipagens } = gerarDadosDemo500(novoId);
+        await DB.addMany('produtos', produtos);
+        await DB.addMany('bipagens', bipagens);
+
+        definirOperacaoEmAndamento(false);
+        await renderInicio();
+        toast('Demo carregada (500 SKUs)! Abra "Divergências" ou "Relatórios" para explorar.');
+      } catch (err) {
+        definirOperacaoEmAndamento(false);
+        if (novoId) {
+          try { await excluirInventario(novoId); } catch (_) { /* ignora erro secundário */ }
+        }
+        throw err;
+      }
+    } catch (err) {
+      console.error(err);
+      toast('Erro ao carregar demonstração: ' + err.message, true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   /* 4. Validador de Performance: gera 50.000 produtos e 100.000 bipagens */
   async function gerarTesteCarga50k100k() {
     if (!confirm('Criar um inventário de teste com 50.000 produtos e 100.000 bipagens para validar a performance?')) {
@@ -606,6 +807,7 @@ const App = (() => {
     validarBackupJson,
     exportarBackupJson,
     importarBackupJson,
+    carregarDemonstracao,
     testarBanco
   };
 })();

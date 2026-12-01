@@ -21,6 +21,9 @@ __pycache__/
 venv/
 env/
 
+# Documentação interna de agentes (mantida apenas localmente)
+AGENTS.md
+
 # Backups e exportações locais geradas pelo usuário
 backup_inventario_*.json
 relatorio_*.xlsx

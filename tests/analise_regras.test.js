@@ -183,3 +183,60 @@ describe('Curva ABC nos limites 80%/95%, totalImpacto = 0 e Itens Avulsos', () =
     assert.equal(resumo.qtdC, 0);
   });
 });
+
+describe('Acuracidade Financeira (%) em calcularResumo', () => {
+  it('calcula corretamente em cenário normal (ignorando itens NAO_CADASTRADO)', async () => {
+    // Estoque cadastrado: P1 = 10*100 (1000) + P2 = 5*200 (1000) = R$ 2000
+    // Divergência absoluta cadastrados: P1 = 0, P2 = |(-1)*200| = R$ 200
+    // Acuracidade financeira = (1 - 200/2000) * 100 = 90.0%
+    const produtos = [
+      { id: 1, codigo: 'P1', ean: '07890001', descricao: 'Item A', qtdEstoque: 10, custoUnitario: 100 },
+      { id: 2, codigo: 'P2', ean: '07890002', descricao: 'Item B', qtdEstoque: 5, custoUnitario: 200 }
+    ];
+    const bipagens = [
+      { ean: '07890001', quantidade: 10 },
+      { ean: '07890002', quantidade: 4 },
+      { ean: '99999999', quantidade: 50 } // avulso não entra no estoque cadastrado
+    ];
+
+    const dados = await cruzarProdutosContagens(produtos, bipagens);
+    const resumo = calcularResumo(dados);
+
+    assert.equal(resumo.acuraciaPct, '50.0');
+    assert.equal(resumo.valorTotalEstoque, 2000);
+    assert.equal(resumo.totalDivergenciaAbsVal, 200);
+    assert.equal(resumo.acuracidadeFinanceiraPct, '90.0');
+  });
+
+  it('trata estoque total zero: 100.0% sem divergência e 0.0% com divergência', () => {
+    const semDivergencia = [
+      { status: 'OK', qtdEstoque: 0, custoUnitario: 50, difQtd: 0, difValor: 0, curvaAbc: '-' }
+    ];
+    const rOk = calcularResumo(semDivergencia);
+    assert.equal(rOk.valorTotalEstoque, 0);
+    assert.equal(rOk.acuracidadeFinanceiraPct, '100.0');
+
+    const comDivergencia = [
+      { status: 'SOBRA', qtdEstoque: 0, custoUnitario: 50, difQtd: 2, difValor: 100, curvaAbc: 'A' }
+    ];
+    const rDiv = calcularResumo(comDivergencia);
+    assert.equal(rDiv.valorTotalEstoque, 0);
+    assert.equal(rDiv.acuracidadeFinanceiraPct, '0.0');
+
+    const vazio = calcularResumo([]);
+    assert.equal(vazio.acuracidadeFinanceiraPct, '0.0');
+  });
+
+  it('limita acuracidadeFinanceira em 0.0% quando a divergência absoluta supera o valor total do estoque', () => {
+    // Estoque cadastrado = 2 * 50 = R$ 100; sobra de +5 unidades = |difValor| R$ 250 (> R$ 100)
+    const dados = [
+      { status: 'SOBRA', qtdEstoque: 2, custoUnitario: 50, difQtd: 5, difValor: 250, curvaAbc: 'A' }
+    ];
+    const resumo = calcularResumo(dados);
+
+    assert.equal(resumo.valorTotalEstoque, 100);
+    assert.equal(resumo.totalDivergenciaAbsVal, 250);
+    assert.equal(resumo.acuracidadeFinanceiraPct, '0.0');
+  });
+});
+

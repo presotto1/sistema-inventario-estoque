@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <input type="checkbox" id="toggle-scanline" class="scanline-checkbox" checked hidden>
+  <input type="checkbox" id="toggle-scanline" class="scanline-checkbox" hidden>
   <div class="scanline-layer" aria-hidden="true"></div>
 
   <header class="topbar">
@@ -34,7 +34,10 @@
 
   <main class="content">
     <section id="tela-inicio" class="tela">
-      <h1>Início</h1>
+      <div class="topo-acoes">
+        <h1 style="margin-bottom:0; border-bottom:0; padding-bottom:0;">Início</h1>
+        <button type="button" id="btn-carregar-demo" class="btn btn-sm">⚡ Carregar Demo (500 SKUs)</button>
+      </div>
 
       <div id="aviso-persistencia" class="muted" role="status" style="display:none; font-size:13px; padding:10px 14px; margin-bottom:18px; border:1px solid var(--bd); border-left:3px solid var(--warn); background:#0d0d0d;">
         ⚠️ Armazenamento local não marcado como persistente pelo navegador. Exporte backups (.json) regularmente para evitar limpeza automática.

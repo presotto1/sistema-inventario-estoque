@@ -130,7 +130,8 @@ const Analise = (() => {
     if (elResumo) {
       elResumo.innerHTML = `
         <strong>${esc(inventarioAtivo.nome)}</strong> (${UI.formatarData(inventarioAtivo.data)}) —
-        Acuracidade: <strong>${r.acuraciaPct}%</strong> |
+        Acuracidade SKU: <strong>${r.acuraciaPct.replace('.', ',')}%</strong> |
+        Financeira: <strong>${r.acuracidadeFinanceiraPct.replace('.', ',')}%</strong> |
         Divergências: <strong>${fmtNum(r.totalDivergentes)}</strong> itens |
         Saldo Líquido: <strong>${fmtMoeda(r.saldoVal)}</strong>
       `;
@@ -290,6 +291,8 @@ const Analise = (() => {
     let totalFaltaVal = 0;
     let totalSobraUn = 0;
     let totalSobraVal = 0;
+    let valorTotalEstoque = 0;
+    let totalDivergenciaAbsVal = 0;
 
     let qtdA = 0, valA = 0;
     let qtdB = 0, valB = 0;
@@ -300,6 +303,8 @@ const Analise = (() => {
       if (d.status !== 'NAO_CADASTRADO') {
         totalCadastrados++;
         if (d.status === 'OK') corretos++;
+        valorTotalEstoque += (Number(d.qtdEstoque) || 0) * (Number(d.custoUnitario) || 0);
+        totalDivergenciaAbsVal += Math.abs(Number(d.difValor) || 0);
       }
 
       if (d.status === 'FALTA' || d.status === 'NAO_CONTADO') {
@@ -328,16 +333,30 @@ const Analise = (() => {
 
     totalFaltaVal = Math.round(totalFaltaVal * 100) / 100;
     totalSobraVal = Math.round(totalSobraVal * 100) / 100;
+    valorTotalEstoque = Math.round(valorTotalEstoque * 100) / 100;
+    totalDivergenciaAbsVal = Math.round(totalDivergenciaAbsVal * 100) / 100;
     const saldoUn = totalFaltaUn + totalSobraUn;
     const saldoVal = Math.round((totalFaltaVal + totalSobraVal) * 100) / 100;
     const acuraciaPct = totalCadastrados > 0 ? ((corretos / totalCadastrados) * 100).toFixed(1) : '0.0';
     const qtdFaltasTotal = qtdFaltaParcial + qtdNaoContado;
     const qtdSobrasTotal = qtdSobraCadastro + qtdNaoCadastrado;
+    const totalDivergentesCadastrados = qtdFaltasTotal + qtdSobraCadastro;
+
+    let acuracidadeFinanceiraNum = 0;
+    if (valorTotalEstoque > 0) {
+      acuracidadeFinanceiraNum = Math.max(0, (1 - (totalDivergenciaAbsVal / valorTotalEstoque)) * 100);
+    } else if (totalCadastrados > 0 && totalDivergenciaAbsVal === 0 && totalDivergentesCadastrados === 0) {
+      acuracidadeFinanceiraNum = 100;
+    }
+    const acuracidadeFinanceiraPct = acuracidadeFinanceiraNum.toFixed(1);
 
     return {
       totalCadastrados,
       corretos,
       acuraciaPct,
+      valorTotalEstoque,
+      totalDivergenciaAbsVal,
+      acuracidadeFinanceiraPct,
       qtdFaltaParcial,
       qtdNaoContado,
       qtdFaltasTotal,
@@ -376,7 +395,7 @@ const Analise = (() => {
   function atualizarCardsResumo() {
     const r = calcularResumo(dadosCompletos);
 
-    $('#card-acuracia').textContent = `${r.acuraciaPct}%`;
+    $('#card-acuracia').textContent = `SKU: ${r.acuraciaPct.replace('.', ',')}% | Financeira: ${r.acuracidadeFinanceiraPct.replace('.', ',')}%`;
     $('#card-acuracia-detalhe').textContent = `${fmtNum(r.corretos)} de ${fmtNum(r.totalCadastrados)} itens corretos`;
 
     $('#card-faltas-qtd').textContent = `${fmtNum(r.qtdFaltasTotal)} itens (${fmtNum(r.qtdFaltaParcial)} parcial + ${fmtNum(r.qtdNaoContado)} zero)`;
@@ -629,7 +648,10 @@ const Analise = (() => {
       ['INDICADOR', 'QUANTIDADE / VALOR'],
       ['Total de Produtos Cadastrados', resumo.totalCadastrados],
       ['Itens Corretos (OK)', resumo.corretos],
-      ['Acuracidade do Estoque (%)', `${resumo.acuraciaPct}%`],
+      ['Acuracidade do Estoque — SKU (%)', `${resumo.acuraciaPct}%`],
+      ['Valor Total do Estoque (R$)', resumo.valorTotalEstoque],
+      ['Divergência Absoluta Cadastrados (R$)', resumo.totalDivergenciaAbsVal],
+      ['Acuracidade Financeira (%)', `${resumo.acuracidadeFinanceiraPct}%`],
       ['Total de Divergências (Itens)', resumo.totalDivergentes],
       ['Itens com Falta Parcial', resumo.qtdFaltaParcial],
       ['Itens Não Contados (Zero)', resumo.qtdNaoContado],
@@ -703,7 +725,8 @@ const Analise = (() => {
       <h1>${esc(titulo)}</h1>
       <div>Inventário: <strong>${esc(ativo.nome)}</strong> | Data: ${UI.formatarData(ativo.data)} | Status: ${esc(ativo.status.toUpperCase())}</div>
       <div class="resumo">
-        <div><strong>Acuracidade:</strong> ${resumo.acuraciaPct}% (${fmtNum(resumo.corretos)}/${fmtNum(resumo.totalCadastrados)})</div>
+        <div><strong>Acuracidade SKU:</strong> ${resumo.acuraciaPct.replace('.', ',')}% (${fmtNum(resumo.corretos)}/${fmtNum(resumo.totalCadastrados)})</div>
+        <div><strong>Acuracidade Financeira:</strong> ${resumo.acuracidadeFinanceiraPct.replace('.', ',')}%</div>
         <div><strong>Faltas:</strong> ${fmtNum(resumo.qtdFaltasTotal)} itens (${fmtMoeda(resumo.totalFaltaVal)})</div>
         <div><strong>Sobras:</strong> ${fmtNum(resumo.qtdSobrasTotal)} itens (+${fmtMoeda(resumo.totalSobraVal)})</div>
         <div><strong>Saldo:</strong> ${fmtMoeda(resumo.saldoVal)}</div>

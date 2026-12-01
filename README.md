@@ -2,6 +2,9 @@
 
 Aplicação web *client-side* (SPA estática em HTML, CSS e JavaScript puro) para **conferência física, contagem com leitor óptico de código de barras e auditoria de divergências de estoque**, com persistência local em **IndexedDB** e funcionamento 100% offline — inclusive abrindo `index.html` diretamente via `file://`.
 
+> 🌐 **Demonstração ao vivo (GitHub Pages):** https://presotto1.github.io/sistema-inventario-estoque/  
+> *(Clique em **⚡ Carregar Demo (500 SKUs)** na tela inicial para explorar todos os indicadores em 1 clique.)*
+
 ---
 
 ## 🎯 Propósito
@@ -28,15 +31,23 @@ Este sistema resolve essas dores oferecendo:
 
 ## 🖼️ Screenshots
 
-> *Espaço reservado para capturas de tela da aplicação.*
+### 1. Tela Inicial e Gestão de Ciclos
+![Tela Inicial e Gestão de Ciclos](img/Inventario.Inicio.jpg)
 
-| Tela | Preview |
-| :--- | :--- |
-| **Início** (gestão de inventários) | `<!-- ![Tela Início](docs/screenshots/01-inicio.png) -->` |
-| **Importar** (mapeamento e validação) | `<!-- ![Tela Importar](docs/screenshots/02-importar.png) -->` |
-| **Contagem** (bipagem em tempo real) | `<!-- ![Tela Contagem](docs/screenshots/03-contagem.png) -->` |
-| **Divergências** (KPIs e Curva ABC) | `<!-- ![Tela Divergências](docs/screenshots/04-divergencias.png) -->` |
-| **Relatórios** (exportação Excel/PDF) | `<!-- ![Tela Relatórios](docs/screenshots/05-relatorios.png) -->` |
+### 2. Importação e Validação de Planilhas
+![Importação e Validação de Planilhas](img/Inventario.Importar.jpg)
+
+### 3. Contagem Física por Código de Barras
+![Contagem Física por Código de Barras](img/Inventario.contagem.jpg)
+
+### 4. Análise de Divergências, Acuracidade e Curva ABC
+![Análise de Divergências, Acuracidade e Curva ABC](img/Inventario.divergencias.jpg)
+
+### 5. Exportação de Relatórios Executivos
+![Exportação de Relatórios Executivos](img/Inventario.relatorios.jpg)
+
+### 6. Backup, Restauração e Teste de Carga
+![Backup, Restauração e Teste de Carga](img/Inventario.configuracoes.jpg)
 
 ---
 

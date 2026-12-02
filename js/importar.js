@@ -65,7 +65,7 @@ const Importador = (() => {
         atualizarAlertaMapeamentoDuplicado();
       }
     });
-    const btnCriarInv = $('#btn-criar-inv-agora') || $('#btn-ir-inicio');
+    const btnCriarInv = $('#btn-criar-inv-agora');
     if (btnCriarInv) {
       btnCriarInv.addEventListener('click', () => {
         UI.mostrar('inicio');
@@ -721,6 +721,15 @@ const Importador = (() => {
       if (modo === 'substituir') {
         atualizarProgresso(10, 'Removendo estoque anterior deste inventário...');
         await DB.deleteWhere('produtos', 'inventarioId', ativo.id);
+
+        // Limpa vínculos de endereço órfãos cujos EANs não existem mais na nova planilha
+        const novosEans = new Set(produtosValidos.map(p => p.ean));
+        const vincsAntigos = await DB.getAll('vinculosEndereco', 'inventarioId', ativo.id);
+        for (let i = 0; i < vincsAntigos.length; i++) {
+          if (!novosEans.has(vincsAntigos[i].ean)) {
+            await DB.delete('vinculosEndereco', vincsAntigos[i].id);
+          }
+        }
       }
 
       atualizarProgresso(20, `Gravando ${fmtNum(produtosValidos.length)} produtos no banco de dados...`);

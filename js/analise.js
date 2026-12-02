@@ -64,6 +64,21 @@ const Analise = (() => {
       });
     });
 
+    // Consulta rápida de quem contou determinado produto na tabela de Divergências
+    const tbodyDiv = $('#tbody-divergencias');
+    if (tbodyDiv) {
+      tbodyDiv.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-acao="ver-historico"]');
+        if (!btn || !inventarioAtivo || typeof Operadores === 'undefined') return;
+        Operadores.abrirModalHistoricoProduto(
+          inventarioAtivo.id,
+          btn.dataset.ean,
+          btn.dataset.desc,
+          btn.dataset.codigo
+        );
+      });
+    }
+
     // Eventos da tela de Relatórios
     const btnIrInicioRel = $('#btn-ir-inicio-relatorios');
     if (btnIrInicioRel) {
@@ -282,6 +297,7 @@ const Analise = (() => {
   function calcularResumo(dados) {
     let totalCadastrados = 0;
     let corretos = 0;
+    let skusInventariados = 0;
     let qtdFaltaParcial = 0;
     let qtdNaoContado = 0;
     let qtdSobraCadastro = 0;
@@ -293,6 +309,8 @@ const Analise = (() => {
     let totalSobraVal = 0;
     let valorTotalEstoque = 0;
     let totalDivergenciaAbsVal = 0;
+    let totalUnidadesEstoque = 0;
+    let totalUnidadesContadas = 0;
 
     let qtdA = 0, valA = 0;
     let qtdB = 0, valB = 0;
@@ -300,9 +318,13 @@ const Analise = (() => {
 
     for (let i = 0; i < dados.length; i++) {
       const d = dados[i];
+      totalUnidadesContadas += Number(d.qtdContada) || 0;
+
       if (d.status !== 'NAO_CADASTRADO') {
         totalCadastrados++;
         if (d.status === 'OK') corretos++;
+        if ((Number(d.qtdContada) || 0) > 0) skusInventariados++;
+        totalUnidadesEstoque += Number(d.qtdEstoque) || 0;
         valorTotalEstoque += (Number(d.qtdEstoque) || 0) * (Number(d.custoUnitario) || 0);
         totalDivergenciaAbsVal += Math.abs(Number(d.difValor) || 0);
       }
@@ -338,6 +360,9 @@ const Analise = (() => {
     const saldoUn = totalFaltaUn + totalSobraUn;
     const saldoVal = Math.round((totalFaltaVal + totalSobraVal) * 100) / 100;
     const acuraciaPct = totalCadastrados > 0 ? ((corretos / totalCadastrados) * 100).toFixed(1) : '0.0';
+    const progressoPct = totalCadastrados > 0
+      ? Math.min(100, (skusInventariados / totalCadastrados) * 100).toFixed(1)
+      : '0.0';
     const qtdFaltasTotal = qtdFaltaParcial + qtdNaoContado;
     const qtdSobrasTotal = qtdSobraCadastro + qtdNaoCadastrado;
     const totalDivergentesCadastrados = qtdFaltasTotal + qtdSobraCadastro;
@@ -353,6 +378,10 @@ const Analise = (() => {
     return {
       totalCadastrados,
       corretos,
+      skusInventariados,
+      progressoPct,
+      totalUnidadesEstoque,
+      totalUnidadesContadas,
       acuraciaPct,
       valorTotalEstoque,
       totalDivergenciaAbsVal,
@@ -373,6 +402,183 @@ const Analise = (() => {
       qtdA, valA: Math.round(valA * 100) / 100,
       qtdB, valB: Math.round(valB * 100) / 100,
       qtdC, valC: Math.round(valC * 100) / 100
+    };
+  }
+
+  /* Extrai data YYYY-MM-DD de um timestamp ISO ou string YYYY-MM-DD */
+  function extrairDataIso(valor) {
+    if (!valor) return '';
+    const str = String(valor).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    const dt = new Date(str);
+    if (Number.isNaN(dt.getTime())) {
+      const m = str.match(/^(\d{4}-\d{2}-\d{2})/);
+      return m ? m[1] : '';
+    }
+    return dt.toLocaleDateString('sv-SE');
+  }
+
+  /* Filtra bipagens por intervalo de datas [dataInicio, dataFim] (formato YYYY-MM-DD) */
+  function filtrarBipagensPorPeriodo(bipagens, dataInicio, dataFim, dataFallbackInv = '') {
+    if (!dataInicio && !dataFim) return bipagens;
+    return bipagens.filter(b => {
+      const dataRef = extrairDataIso(b.dataHora) || extrairDataIso(dataFallbackInv);
+      if (!dataRef) return false;
+      if (dataInicio && dataRef < dataInicio) return false;
+      if (dataFim && dataRef > dataFim) return false;
+      return true;
+    });
+  }
+
+  /* Filtra itens já cruzados por categoria e status (recalculando Curva ABC apenas se houver recorte) */
+  function filtrarItensDashboard(dados, { categoria = 'TODAS', status = 'TODOS' } = {}) {
+    const temFiltroCategoria = Boolean(categoria && categoria !== 'TODAS');
+    const temFiltroStatus = Boolean(status && status !== 'TODOS');
+
+    if (!temFiltroCategoria && !temFiltroStatus) {
+      return dados;
+    }
+
+    const filtrados = [];
+    for (let i = 0; i < dados.length; i++) {
+      const item = dados[i];
+      if (temFiltroCategoria && item.categoria !== categoria) continue;
+      if (temFiltroStatus) {
+        if (status === 'DIVERGENTES') {
+          if (item.status === 'OK') continue;
+        } else if (item.status !== status) {
+          continue;
+        }
+      }
+      filtrados.push({ ...item });
+    }
+
+    return aplicarCurvaAbc(filtrados);
+  }
+
+  /* Gera todas as agregações do Dashboard Executivo reutilizando calcularResumo(dados) */
+  function calcularAgregacoesDashboard(dados) {
+    const resumo = calcularResumo(dados);
+    const totalItensEscopo = dados.length;
+
+    // 1. Distribuição de itens (Corretos, Faltantes e Excedentes)
+    const distribuicaoItens = {
+      total: totalItensEscopo,
+      corretos: resumo.corretos,
+      faltantes: resumo.qtdFaltasTotal,
+      faltasParciais: resumo.qtdFaltaParcial,
+      naoContados: resumo.qtdNaoContado,
+      excedentes: resumo.qtdSobrasTotal,
+      sobrasCadastradas: resumo.qtdSobraCadastro,
+      avulsos: resumo.qtdNaoCadastrado
+    };
+
+    // 2. Impacto financeiro de faltas vs sobras
+    const impactoFinanceiro = {
+      faltaAbsVal: Math.abs(resumo.totalFaltaVal),
+      faltaVal: resumo.totalFaltaVal,
+      faltaUn: resumo.totalFaltaUn,
+      faltaItens: resumo.qtdFaltasTotal,
+      sobraAbsVal: Math.abs(resumo.totalSobraVal),
+      sobraVal: resumo.totalSobraVal,
+      sobraUn: resumo.totalSobraUn,
+      sobraItens: resumo.qtdSobrasTotal,
+      saldoVal: resumo.saldoVal,
+      saldoUn: resumo.saldoUn
+    };
+
+    // 3. Top 10 produtos com maior impacto financeiro absoluto
+    const topImpacto = dados
+      .filter(d => d.status !== 'OK' && Math.abs(d.difValor) > 0)
+      .sort((a, b) => {
+        const diff = Math.abs(b.difValor) - Math.abs(a.difValor);
+        if (diff !== 0) return diff;
+        const diffQtd = Math.abs(b.difQtd) - Math.abs(a.difQtd);
+        if (diffQtd !== 0) return diffQtd;
+        return String(a.codigo).localeCompare(String(b.codigo));
+      })
+      .slice(0, 10)
+      .map(d => ({
+        codigo: d.codigo,
+        ean: d.ean,
+        descricao: d.descricao,
+        categoria: d.categoria,
+        status: d.status,
+        curvaAbc: d.curvaAbc,
+        difQtd: d.difQtd,
+        difValor: d.difValor,
+        impactoAbs: Math.abs(d.difValor)
+      }));
+
+    // 4. Curva ABC das divergências
+    const totalImpactoAbc = Math.round((resumo.valA + resumo.valB + resumo.valC) * 100) / 100;
+    const pctA = totalImpactoAbc > 0 ? (resumo.valA / totalImpactoAbc) * 100 : 0;
+    const pctB = totalImpactoAbc > 0 ? (resumo.valB / totalImpactoAbc) * 100 : 0;
+    const pctC = totalImpactoAbc > 0 ? (resumo.valC / totalImpactoAbc) * 100 : 0;
+    const semImpactoQtd = dados.filter(d => d.status !== 'OK' && d.curvaAbc === '-').length;
+
+    const curvaAbc = {
+      totalImpacto: totalImpactoAbc,
+      semImpactoQtd,
+      classes: [
+        { classe: 'A', qtd: resumo.qtdA, valor: resumo.valA, pct: pctA, pctAcumulado: pctA },
+        { classe: 'B', qtd: resumo.qtdB, valor: resumo.valB, pct: pctB, pctAcumulado: Math.min(100, pctA + pctB) },
+        { classe: 'C', qtd: resumo.qtdC, valor: resumo.valC, pct: pctC, pctAcumulado: totalImpactoAbc > 0 ? 100 : 0 }
+      ]
+    };
+
+    // 5. Distribuição de divergências por categoria (quando houver dados disponíveis)
+    const mapaCategorias = new Map();
+    for (let i = 0; i < dados.length; i++) {
+      const d = dados[i];
+      if (d.status === 'OK') continue;
+      const catBruta = String(d.categoria ?? '').trim();
+      if (!catBruta || catBruta === '-') continue;
+
+      let reg = mapaCategorias.get(catBruta);
+      if (!reg) {
+        reg = {
+          categoria: catBruta,
+          qtdDivergentes: 0,
+          qtdFaltas: 0,
+          qtdSobras: 0,
+          impactoAbs: 0,
+          faltaAbsVal: 0,
+          sobraAbsVal: 0,
+          saldoVal: 0
+        };
+        mapaCategorias.set(catBruta, reg);
+      }
+
+      reg.qtdDivergentes++;
+      if (d.status === 'FALTA' || d.status === 'NAO_CONTADO') {
+        reg.qtdFaltas++;
+        reg.faltaAbsVal += Math.abs(d.difValor);
+      } else {
+        reg.qtdSobras++;
+        reg.sobraAbsVal += Math.abs(d.difValor);
+      }
+      reg.impactoAbs += Math.abs(d.difValor);
+      reg.saldoVal += d.difValor;
+    }
+
+    const porCategoria = [...mapaCategorias.values()]
+      .map(c => ({
+        ...c,
+        impactoAbs: Math.round(c.impactoAbs * 100) / 100,
+        faltaAbsVal: Math.round(c.faltaAbsVal * 100) / 100,
+        sobraAbsVal: Math.round(c.sobraAbsVal * 100) / 100,
+        saldoVal: Math.round(c.saldoVal * 100) / 100
+      }))
+      .sort((a, b) => (b.impactoAbs - a.impactoAbs) || (b.qtdDivergentes - a.qtdDivergentes) || a.categoria.localeCompare(b.categoria));
+
+    return {
+      resumo,
+      distribuicaoItens,
+      impactoFinanceiro,
+      topImpacto,
+      curvaAbc,
+      porCategoria
     };
   }
 
@@ -489,7 +695,7 @@ const Analise = (() => {
     $('#btn-pag-prox').disabled = paginaAtual >= totalPaginas;
 
     if (itensPagina.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="12" style="text-align:center" class="muted">Nenhum item encontrado com os filtros selecionados.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="13" style="text-align:center" class="muted">Nenhum item encontrado com os filtros selecionados.</td></tr>';
       return;
     }
 
@@ -537,6 +743,11 @@ const Analise = (() => {
           <td style="text-align:right; ${corQtd}">${sinalPct}${item.difPct.toFixed(1)}%</td>
           <td style="text-align:center"><span class="badge-status ${esc(item.status)}">${esc(labelStatus[item.status] || item.status)}</span></td>
           <td style="text-align:center">${badgeAbc}</td>
+          <td style="text-align:center">
+            <button type="button" class="btn btn-sm" data-acao="ver-historico"
+              data-ean="${esc(item.ean)}" data-codigo="${esc(item.codigo)}" data-desc="${esc(item.descricao)}"
+              title="Consultar quem contou e histórico deste produto" style="padding:3px 8px; font-size:12px;">🕵️</button>
+          </td>
         </tr>
       `;
     }).join('');
@@ -750,6 +961,10 @@ const Analise = (() => {
     classificarStatus,
     aplicarCurvaAbc,
     calcularResumo,
+    extrairDataIso,
+    filtrarBipagensPorPeriodo,
+    filtrarItensDashboard,
+    calcularAgregacoesDashboard,
     carregarAnalise,
     exportarRelatorio
   };
@@ -775,6 +990,10 @@ if (typeof module !== 'undefined') {
     cruzarDados: Analise.cruzarDados,
     classificarStatus: Analise.classificarStatus,
     aplicarCurvaAbc: Analise.aplicarCurvaAbc,
-    calcularResumo: Analise.calcularResumo
+    calcularResumo: Analise.calcularResumo,
+    extrairDataIso: Analise.extrairDataIso,
+    filtrarBipagensPorPeriodo: Analise.filtrarBipagensPorPeriodo,
+    filtrarItensDashboard: Analise.filtrarItensDashboard,
+    calcularAgregacoesDashboard: Analise.calcularAgregacoesDashboard
   };
 }

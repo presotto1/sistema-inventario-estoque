@@ -22,14 +22,18 @@ const App = (() => {
   }
 
   /* ---------- ações ---------- */
-  async function criarInventario(nome, data) {
-    const id = await DB.add('inventarios', {
+  async function criarInventario(nome, data, opcoesExtras = {}) {
+    const registro = {
       nome,
       data,
       status: 'aberto',
       criadoEm: new Date().toISOString(),
       encerradoEm: null
-    });
+    };
+    if (opcoesExtras && opcoesExtras.escopoEndereco) {
+      registro.escopoEndereco = opcoesExtras.escopoEndereco;
+    }
+    const id = await DB.add('inventarios', registro);
     await definirAtivo(id);
     return id;
   }
@@ -51,6 +55,8 @@ const App = (() => {
     await DB.deleteWhere('bipagens', 'inventarioId', id);
     await DB.deleteWhere('produtos', 'inventarioId', id);
     await DB.deleteWhere('logs', 'inventarioId', id);
+    await DB.deleteWhere('vinculosEndereco', 'inventarioId', id);
+    await DB.deleteWhere('enderecosInventario', 'inventarioId', id);
     await DB.delete('inventarios', id);
 
     const cfg = await DB.get('configuracoes', 'inventarioAtivo');
@@ -101,11 +107,14 @@ const App = (() => {
     } else {
       const c = await contadores(ativo.id);
       const aberto = ativo.status === 'aberto';
+      const escopoTxt = ativo.escopoEndereco && ativo.escopoEndereco.modo && ativo.escopoEndereco.modo !== 'geral'
+        ? ` · Escopo: ${ativo.escopoEndereco.modo === 'parcial' ? 'Parcial por Endereço' : 'Completo por Endereço'}`
+        : '';
       card.innerHTML = `
         <h2>Inventário em foco</h2>
         <div class="ativo-nome">${esc(ativo.nome)}
           <span class="badge badge-${esc(ativo.status)}">${aberto ? 'Aberto' : 'Encerrado (Somente Leitura)'}</span></div>
-        <div class="muted">Data: ${formatarData(ativo.data)}</div>
+        <div class="muted">Data: ${formatarData(ativo.data)}${esc(escopoTxt)}</div>
         <div class="contadores">
           <div class="contador"><b>${fmtNum(c.produtos)}</b>Produtos</div>
           <div class="contador"><b>${fmtNum(c.bipagens)}</b>Leituras registradas</div>
@@ -113,9 +122,11 @@ const App = (() => {
         <div class="acoes">
           ${aberto
             ? `<button class="btn btn-primary" data-acao="ir-contagem">Ir para Contagem</button>
+               <button class="btn" data-acao="ir-enderecos">📍 Endereços</button>
                <button class="btn" data-acao="ir-divergencias">Ver Divergências</button>
                <button class="btn btn-danger" data-acao="encerrar" data-id="${Number(ativo.id)}">Encerrar inventário</button>`
             : `<button class="btn btn-primary" data-acao="ir-divergencias">Ver Divergências</button>
+               <button class="btn" data-acao="ir-enderecos">📍 Endereços</button>
                <button class="btn" data-acao="ir-relatorios">Exportar Relatórios</button>`}
         </div>`;
       $('#topbar-ativo').textContent = ativo.nome;
@@ -125,6 +136,7 @@ const App = (() => {
     const lista = $('#lista-inv');
     if (!todos.length) {
       lista.innerHTML = '<p class="muted">Nenhum inventário criado ainda.</p>';
+      if (typeof Dashboard !== 'undefined') await Dashboard.atualizar();
       return;
     }
     lista.innerHTML = todos.map(i => {
@@ -141,6 +153,10 @@ const App = (() => {
         </div>
       </div>`;
     }).join('');
+
+    if (typeof Dashboard !== 'undefined') {
+      await Dashboard.atualizar();
+    }
   }
 
   function ligarEventosInicio() {
@@ -218,6 +234,9 @@ const App = (() => {
         case 'ir-contagem':
           UI.mostrar('contagem');
           break;
+        case 'ir-enderecos':
+          UI.mostrar('enderecos');
+          break;
         case 'ir-divergencias':
           UI.mostrar('divergencias');
           break;
@@ -277,12 +296,15 @@ const App = (() => {
       }
     }
 
-    // A store logs é opcional para manter compatibilidade com backups legados
-    if (dados.logs !== undefined && !Array.isArray(dados.logs)) {
-      throw new Error('Arquivo corrompido: tabela "logs" deve ser uma lista.');
-    }
-    if (!dados.logs) {
-      dados.logs = [];
+    // As stores logs, operadores e endereçamento são opcionais para manter compatibilidade com backups v1/v2 legados
+    const storesOpcionais = ['logs', 'operadores', 'enderecos', 'vinculosEndereco', 'enderecosInventario'];
+    for (const stOpt of storesOpcionais) {
+      if (dados[stOpt] !== undefined && !Array.isArray(dados[stOpt])) {
+        throw new Error(`Arquivo corrompido: tabela "${stOpt}" deve ser uma lista.`);
+      }
+      if (!dados[stOpt]) {
+        dados[stOpt] = [];
+      }
     }
 
     // 1. Validação de IDs numéricos nos inventários
@@ -325,6 +347,95 @@ const App = (() => {
       }
     }
 
+    // 5. Validação de operadores (se houver, ID numérico, código único e nome válido)
+    const codigosOpVistos = new Set();
+    for (let i = 0; i < dados.operadores.length; i++) {
+      const op = dados.operadores[i];
+      if (typeof op.id !== 'number' || !Number.isFinite(op.id)) {
+        throw new Error(`Operador na posição ${i + 1} possui ID numérico inválido.`);
+      }
+      const cod = String(op.codigo ?? '').trim().toUpperCase();
+      if (!cod || !String(op.nome ?? '').trim()) {
+        throw new Error(`Operador na posição ${i + 1} possui código ou nome vazio.`);
+      }
+      if (codigosOpVistos.has(cod)) {
+        throw new Error(`Operador duplicado no backup: código "${cod}".`);
+      }
+      codigosOpVistos.add(cod);
+    }
+
+    // 6. Validação de endereços e vínculos (se houver, garantindo todas as chaves únicas antes de limpar o banco)
+    const idsEnderecos = new Set();
+    const codigosEndVistos = new Set();
+    const chavesEstruturaVistas = new Set();
+    for (let i = 0; i < dados.enderecos.length; i++) {
+      const end = dados.enderecos[i];
+      if (typeof end.id !== 'number' || !Number.isFinite(end.id)) {
+        throw new Error(`Endereço na posição ${i + 1} possui ID numérico inválido.`);
+      }
+      const codEnd = String(end.codigo ?? '').trim().toUpperCase();
+      if (!codEnd) {
+        throw new Error(`Endereço na posição ${i + 1} possui código vazio.`);
+      }
+      if (codigosEndVistos.has(codEnd)) {
+        throw new Error(`Endereço duplicado no backup: "${codEnd}".`);
+      }
+      if (!end.chaveEstrutura) {
+        end.chaveEstrutura = typeof Enderecos !== 'undefined'
+          ? Enderecos.montarChaveEstrutura(end, codEnd)
+          : `COD|${codEnd}`;
+      }
+      if (chavesEstruturaVistas.has(end.chaveEstrutura)) {
+        throw new Error(`Combinação estrutural de níveis duplicada no backup para o endereço "${codEnd}".`);
+      }
+      codigosEndVistos.add(codEnd);
+      chavesEstruturaVistas.add(end.chaveEstrutura);
+      idsEnderecos.add(end.id);
+    }
+
+    const eansPorInv = new Map();
+    for (let i = 0; i < dados.produtos.length; i++) {
+      const p = dados.produtos[i];
+      if (!eansPorInv.has(p.inventarioId)) eansPorInv.set(p.inventarioId, new Set());
+      eansPorInv.get(p.inventarioId).add(String(p.ean ?? ''));
+    }
+
+    const vinculosUnicosVistos = new Set();
+    for (let i = 0; i < dados.vinculosEndereco.length; i++) {
+      const v = dados.vinculosEndereco[i];
+      if (typeof v.id !== 'number' || !Number.isFinite(v.id)) {
+        throw new Error(`Vínculo de endereço na posição ${i + 1} possui ID numérico inválido.`);
+      }
+      if (!idsInventarios.has(v.inventarioId) || !idsEnderecos.has(v.enderecoId)) {
+        throw new Error(`Vínculo de endereço na posição ${i + 1} aponta para inventário ou endereço inexistente.`);
+      }
+      const eansInv = eansPorInv.get(v.inventarioId);
+      if (!eansInv || !eansInv.has(String(v.ean ?? ''))) {
+        throw new Error(`Vínculo de endereço na posição ${i + 1} aponta para EAN "${v.ean}" inexistente no inventário.`);
+      }
+      const chVinc = `${v.inventarioId}|${v.ean}|${v.enderecoId}`;
+      if (vinculosUnicosVistos.has(chVinc)) {
+        throw new Error(`Vínculo duplicado no backup para o EAN "${v.ean}" no endereço ID ${v.enderecoId}.`);
+      }
+      vinculosUnicosVistos.add(chVinc);
+    }
+
+    const escoposUnicosVistos = new Set();
+    for (let i = 0; i < dados.enderecosInventario.length; i++) {
+      const ei = dados.enderecosInventario[i];
+      if (typeof ei.id !== 'number' || !Number.isFinite(ei.id)) {
+        throw new Error(`Escopo de endereço na posição ${i + 1} possui ID numérico inválido.`);
+      }
+      if (!idsInventarios.has(ei.inventarioId) || !idsEnderecos.has(ei.enderecoId)) {
+        throw new Error(`Escopo de endereço na posição ${i + 1} aponta para inventário ou endereço inexistente.`);
+      }
+      const chEsc = `${ei.inventarioId}|${ei.enderecoId}`;
+      if (escoposUnicosVistos.has(chEsc)) {
+        throw new Error(`Escopo de endereço duplicado no backup (inventário ${ei.inventarioId}, endereço ${ei.enderecoId}).`);
+      }
+      escoposUnicosVistos.add(chEsc);
+    }
+
     return true;
   }
 
@@ -333,12 +444,16 @@ const App = (() => {
       toast('Preparando backup completo...');
       const backup = {
         versao: 1,
-        versaoSchema: DB.VERSAO || 1,
+        versaoSchema: DB.VERSAO || 3,
         exportadoEm: new Date().toISOString(),
         inventarios: await DB.getAll('inventarios'),
         produtos: await DB.getAll('produtos'),
         bipagens: await DB.getAll('bipagens'),
         configuracoes: await DB.getAll('configuracoes'),
+        operadores: await DB.getAll('operadores'),
+        enderecos: await DB.getAll('enderecos'),
+        vinculosEndereco: await DB.getAll('vinculosEndereco'),
+        enderecosInventario: await DB.getAll('enderecosInventario'),
         logs: await DB.getAll('logs')
       };
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
@@ -364,7 +479,17 @@ const App = (() => {
 
     let estadoAnterior = null;
     let bancoLimpo = false;
-    const storesParaLimpar = ['inventarios', 'produtos', 'bipagens', 'configuracoes', 'logs'];
+    const storesParaLimpar = [
+      'inventarios',
+      'produtos',
+      'bipagens',
+      'configuracoes',
+      'operadores',
+      'enderecos',
+      'vinculosEndereco',
+      'enderecosInventario',
+      'logs'
+    ];
 
     try {
       const texto = await file.text();
@@ -384,6 +509,10 @@ const App = (() => {
         produtos: await DB.getAll('produtos'),
         bipagens: await DB.getAll('bipagens'),
         configuracoes: await DB.getAll('configuracoes'),
+        operadores: await DB.getAll('operadores'),
+        enderecos: await DB.getAll('enderecos'),
+        vinculosEndereco: await DB.getAll('vinculosEndereco'),
+        enderecosInventario: await DB.getAll('enderecosInventario'),
         logs: await DB.getAll('logs')
       };
 
@@ -396,10 +525,25 @@ const App = (() => {
       await DB.addMany('produtos', dados.produtos);
       await DB.addMany('bipagens', dados.bipagens);
       await DB.addMany('configuracoes', dados.configuracoes);
+      if (dados.operadores && dados.operadores.length > 0) {
+        await DB.addMany('operadores', dados.operadores);
+      }
+      if (dados.enderecos && dados.enderecos.length > 0) {
+        await DB.addMany('enderecos', dados.enderecos);
+      }
+      if (dados.vinculosEndereco && dados.vinculosEndereco.length > 0) {
+        await DB.addMany('vinculosEndereco', dados.vinculosEndereco);
+      }
+      if (dados.enderecosInventario && dados.enderecosInventario.length > 0) {
+        await DB.addMany('enderecosInventario', dados.enderecosInventario);
+      }
       if (dados.logs && dados.logs.length > 0) {
         await DB.addMany('logs', dados.logs);
       }
 
+      if (typeof Comparativo !== 'undefined' && typeof Comparativo.resetarEstadoSelecao === 'function') {
+        Comparativo.resetarEstadoSelecao();
+      }
       definirOperacaoEmAndamento(false);
       $('#input-arquivo-backup').value = '';
       toast('Backup restaurado com sucesso!');
@@ -418,6 +562,10 @@ const App = (() => {
           await DB.addMany('produtos', estadoAnterior.produtos);
           await DB.addMany('bipagens', estadoAnterior.bipagens);
           await DB.addMany('configuracoes', estadoAnterior.configuracoes);
+          await DB.addMany('operadores', estadoAnterior.operadores);
+          await DB.addMany('enderecos', estadoAnterior.enderecos);
+          await DB.addMany('vinculosEndereco', estadoAnterior.vinculosEndereco);
+          await DB.addMany('enderecosInventario', estadoAnterior.enderecosInventario);
           await DB.addMany('logs', estadoAnterior.logs);
           toast('Falha ao restaurar backup. O estado anterior foi recuperado com sucesso. Erro: ' + err.message, true);
           await renderInicio();
@@ -461,8 +609,15 @@ const App = (() => {
     return base + calcularDigitoEan13(base);
   }
 
-  function gerarDadosDemo500(invId) {
+  function gerarDadosDemo500(invId, operadoresDemo = []) {
     const rng = criarPrngDeterministico(20260500);
+    const opsFallback = operadoresDemo.length > 0
+      ? operadoresDemo
+      : [
+          { id: null, codigo: 'OP01', nome: 'Ana Souza' },
+          { id: null, codigo: 'OP02', nome: 'Carlos Lima' },
+          { id: null, codigo: 'OP03', nome: 'Marcos Rocha' }
+        ];
     const catalogo = [
       { cat: 'Mercearia', cor: 'A', min: 3.5, max: 36.9, itens: ['Arroz Branco', 'Feijão Carioca', 'Macarrão Espaguete', 'Açúcar Refinado', 'Café Torrado', 'Óleo de Soja', 'Azeite de Oliva', 'Molho de Tomate', 'Farinha de Trigo', 'Aveia em Flocos'] },
       { cat: 'Bebidas', cor: 'B', min: 2.5, max: 44.9, itens: ['Refrigerante Cola', 'Suco de Laranja', 'Água Mineral', 'Cerveja Pilsen', 'Energético', 'Chá Gelado', 'Água de Coco', 'Vinho Tinto Suave'] },
@@ -540,15 +695,24 @@ const App = (() => {
       }
 
       if (qtdContada > 0) {
+        const opEscolhido = opsFallback[i % opsFallback.length];
+        const opExib = `${opEscolhido.codigo} — ${opEscolhido.nome}`;
+        const dataIso = new Date(agoraMs - (600 - seq) * 1000).toISOString();
         bipagens.push({
           inventarioId: invId,
           ean: p.ean,
           codigo: p.codigo,
           descricao: p.descricao,
           quantidade: qtdContada,
-          operador: 'Demo',
+          operador: opExib,
+          operadorId: opEscolhido.id,
+          operadorCodigo: opEscolhido.codigo,
+          operadorNome: opEscolhido.nome,
+          tipoLancamento: 'CONTAGEM',
+          qtdAcumuladaAntes: 0,
+          qtdAcumuladaDepois: qtdContada,
           local: p.localizacao,
-          dataHora: new Date(agoraMs - (600 - seq) * 1000).toISOString()
+          dataHora: dataIso
         });
         seq++;
       }
@@ -561,20 +725,51 @@ const App = (() => {
         eanAvulso = gerarEan13Demo(rng, a % 4 === 0);
       }
       eansUsados.add(eanAvulso);
+      const opEscolhido = opsFallback[a % opsFallback.length];
+      const opExib = `${opEscolhido.codigo} — ${opEscolhido.nome}`;
+      const qtdAv = (a % 3) + 1;
       bipagens.push({
         inventarioId: invId,
         ean: eanAvulso,
         codigo: 'INEXISTENTE',
         descricao: '(Item não cadastrado)',
-        quantidade: (a % 3) + 1,
-        operador: 'Demo',
+        quantidade: qtdAv,
+        operador: opExib,
+        operadorId: opEscolhido.id,
+        operadorCodigo: opEscolhido.codigo,
+        operadorNome: opEscolhido.nome,
+        tipoLancamento: 'CADASTRO_AVULSO',
+        qtdAcumuladaAntes: 0,
+        qtdAcumuladaDepois: qtdAv,
         local: 'EXP-01',
         dataHora: new Date(agoraMs - (600 - seq) * 1000).toISOString()
       });
       seq++;
     }
 
-    return { produtos, bipagens };
+    // Gera trilha de auditoria realista para a Demo (contagens iniciais + exemplos de recontagem e ajuste)
+    const logs = bipagens.map((b, idx) => ({
+      inventarioId: invId,
+      inventarioNome: NOME_INV_DEMO,
+      tipoEvento: b.tipoLancamento === 'CADASTRO_AVULSO' ? 'CADASTRO_AVULSO' : 'CONTAGEM_INICIAL',
+      bipagemId: idx + 1,
+      ean: b.ean,
+      codigo: b.codigo,
+      descricao: b.descricao,
+      local: b.local,
+      operadorId: b.operadorId,
+      operadorCodigo: b.operadorCodigo,
+      operadorNome: b.operadorNome,
+      operadorExibicao: b.operador,
+      qtdLancamentoAnterior: 0,
+      qtdLancamentoNovo: b.quantidade,
+      saldoProdutoAnterior: 0,
+      saldoProdutoNovo: b.quantidade,
+      observacao: '',
+      dataHora: b.dataHora
+    }));
+
+    return { produtos, bipagens, logs };
   }
 
   async function carregarDemonstracao() {
@@ -607,9 +802,36 @@ const App = (() => {
         const dataHoje = new Date().toLocaleDateString('sv-SE');
         novoId = await criarInventario(NOME_INV_DEMO, dataHoje);
 
-        const { produtos, bipagens } = gerarDadosDemo500(novoId);
+        // Garante operadores de demonstração sem duplicar caso já existam
+        const opsDemo = [];
+        if (typeof Operadores !== 'undefined') {
+          const sementesOp = [
+            { codigo: 'OP01', nome: 'Ana Souza' },
+            { codigo: 'OP02', nome: 'Carlos Lima' },
+            { codigo: 'OP03', nome: 'Marcos Rocha' }
+          ];
+          const jaCadastrados = await Operadores.listarOperadores();
+          for (const s of sementesOp) {
+            const achado = jaCadastrados.find(o => o.codigo === s.codigo);
+            if (achado) {
+              opsDemo.push(achado);
+            } else {
+              opsDemo.push(await Operadores.salvarOperador({ codigo: s.codigo, nome: s.nome, status: 'ativo' }));
+            }
+          }
+          if (opsDemo[0] && !(await Operadores.obterOperadorPreferidoId())) {
+            await Operadores.definirOperadorPreferidoId(opsDemo[0].id);
+          }
+        }
+
+        const { produtos, bipagens, logs } = gerarDadosDemo500(novoId, opsDemo);
         await DB.addMany('produtos', produtos);
         await DB.addMany('bipagens', bipagens);
+        await DB.addMany('logs', logs);
+
+        if (typeof Enderecos !== 'undefined' && typeof Enderecos.popularDemonstracaoEnderecos === 'function') {
+          await Enderecos.popularDemonstracaoEnderecos(novoId);
+        }
 
         definirOperacaoEmAndamento(false);
         await renderInicio();
@@ -799,6 +1021,7 @@ const App = (() => {
   document.addEventListener('DOMContentLoaded', iniciar);
   return {
     obterAtivo,
+    renderInicio,
     criarInventario,
     abrirInventario,
     encerrarInventario,

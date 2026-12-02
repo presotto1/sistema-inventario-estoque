@@ -23,6 +23,15 @@ const Contagem = (() => {
   let cacheEansOriginais = new Set(); // EANs dos produtos originais do cadastro
   let cacheTotalProdsLidos = 0; // Quantidade de produtos originais com pelo menos 1 leitura
 
+  // Estado operacional de Endereçamento Físico (WMS)
+  let enderecosOperacionais = [];
+  let enderecoAtualId = null;
+  let mostrarEsperadosEndereco = false;
+  let cacheProdutosMapa = new Map(); // ean -> produto
+  let cacheVinculosPorEan = new Map(); // ean -> [vinculo]
+  let cacheVinculosPorEndId = new Map(); // enderecoId -> [vinculo]
+  let cacheBipsPorEndEan = new Map(); // enderecoId -> Map(ean -> qtd)
+
   /* Inicialização da Web Audio API (sem arquivos externos de áudio) */
   function obterAudioContext() {
     if (!audioCtx) {
@@ -97,19 +106,96 @@ const Contagem = (() => {
       if (campoLoc && regLoc && regLoc.valor !== undefined) {
         campoLoc.value = regLoc.valor;
       }
+      await atualizarSeletorOperadores();
     } catch (err) {
       console.error('Erro ao carregar preferências de operador:', err);
     }
   }
 
+  async function atualizarSeletorOperadores(idSelecionarForcado = null) {
+    if (typeof Operadores === 'undefined') return;
+    const selOp = $('#select-operador-contagem');
+    const wrapLivre = $('#wrap-operador-livre');
+    const avisoSemOp = $('#aviso-sem-operadores-contagem');
+    if (!selOp) return;
+
+    const controleAtivo = await Operadores.obterControleOperadoresAtivo();
+    const ativos = await Operadores.listarOperadores({ apenasAtivos: true });
+    const prefId = idSelecionarForcado || (await Operadores.obterOperadorPreferidoId());
+
+    let html = '';
+    if (controleAtivo) {
+      html += `<option value="">${ativos.length ? '-- Selecione o operador responsável --' : '-- Cadastre um operador ativo (➕) --'}</option>`;
+    } else {
+      html += '<option value="LIVRE">-- Identificação livre (sem vínculo cadastral) --</option>';
+    }
+
+    for (let i = 0; i < ativos.length; i++) {
+      const op = ativos[i];
+      const selected = prefId && Number(prefId) === op.id ? 'selected' : '';
+      html += `<option value="${Number(op.id)}" ${selected}>${esc(op.codigo)} — ${esc(op.nome)}</option>`;
+    }
+    selOp.innerHTML = html;
+
+    if (!controleAtivo && !prefId) {
+      selOp.value = 'LIVRE';
+    }
+
+    if (wrapLivre) {
+      wrapLivre.style.display = (!controleAtivo && selOp.value === 'LIVRE') ? 'flex' : 'none';
+    }
+    if (avisoSemOp) {
+      avisoSemOp.style.display = (controleAtivo && ativos.length === 0) ? 'flex' : 'none';
+    }
+  }
+
+  async function obterOperadorValidadoDaTela() {
+    if (typeof Operadores === 'undefined') {
+      const txt = ($('#campo-operador') ? $('#campo-operador').value.trim() : '') || 'Padrão';
+      return { operadorId: null, operadorCodigo: '', operadorNome: txt, operadorExibicao: txt, legadoSemVinculo: true };
+    }
+
+    const selOp = $('#select-operador-contagem');
+    const campoLivre = $('#campo-operador');
+    const valSel = selOp ? selOp.value : '';
+    const operadorId = (valSel && valSel !== 'LIVRE') ? Number(valSel) : null;
+    const identificacaoLivre = campoLivre ? campoLivre.value.trim() : '';
+
+    try {
+      return await Operadores.resolverOperadorParaLancamento({ operadorId, identificacaoLivre });
+    } catch (err) {
+      somErro();
+      toast(err.message, true);
+      if (selOp) {
+        selOp.focus();
+      }
+      return null;
+    }
+  }
+
   async function salvarPreferenciasOperador() {
     try {
+      const selOp = $('#select-operador-contagem');
       const campoOp = $('#campo-operador');
       const campoLoc = $('#campo-local');
       const operador = campoOp ? campoOp.value.trim() : '';
       const local = campoLoc ? campoLoc.value.trim().toUpperCase() : '';
       await DB.put('configuracoes', { chave: 'pref_operador', valor: operador });
       await DB.put('configuracoes', { chave: 'pref_local', valor: local });
+
+      if (typeof Operadores !== 'undefined' && selOp) {
+        const valSel = selOp.value;
+        if (valSel && valSel !== 'LIVRE') {
+          await Operadores.definirOperadorPreferidoId(Number(valSel));
+        } else {
+          await Operadores.definirOperadorPreferidoId(null);
+        }
+        const wrapLivre = $('#wrap-operador-livre');
+        const controleAtivo = await Operadores.obterControleOperadoresAtivo();
+        if (wrapLivre) {
+          wrapLivre.style.display = (!controleAtivo && valSel === 'LIVRE') ? 'flex' : 'none';
+        }
+      }
     } catch (err) {
       console.error('Erro ao salvar preferências de operador:', err);
     }
@@ -140,8 +226,58 @@ const Contagem = (() => {
     });
 
     // Salva operador e local ao alterar
-    $('#campo-operador').addEventListener('change', salvarPreferenciasOperador);
-    $('#campo-local').addEventListener('change', salvarPreferenciasOperador);
+    const selOp = $('#select-operador-contagem');
+    if (selOp) {
+      selOp.addEventListener('change', async () => {
+        await salvarPreferenciasOperador();
+        manterFoco();
+      });
+    }
+    const btnNovoOpRapido = $('#btn-novo-operador-contagem');
+    if (btnNovoOpRapido) {
+      btnNovoOpRapido.addEventListener('click', () => {
+        if (typeof Operadores !== 'undefined') Operadores.abrirModalRapidoOperador();
+      });
+    }
+    const btnAvisoCadOp = $('#btn-aviso-cadastrar-op');
+    if (btnAvisoCadOp) {
+      btnAvisoCadOp.addEventListener('click', () => {
+        if (typeof Operadores !== 'undefined') Operadores.abrirModalRapidoOperador();
+      });
+    }
+    if ($('#campo-operador')) {
+      $('#campo-operador').addEventListener('change', salvarPreferenciasOperador);
+    }
+    $('#campo-local').addEventListener('change', async () => {
+      await sincronizarEnderecoPeloCampoLocal();
+      await salvarPreferenciasOperador();
+    });
+
+    // Controles de Operação Sequencial por Endereço (WMS)
+    const selEndContagem = $('#select-endereco-contagem');
+    if (selEndContagem) {
+      selEndContagem.addEventListener('change', async () => {
+        const val = selEndContagem.value ? Number(selEndContagem.value) : null;
+        await selecionarEnderecoContagem(val);
+        manterFoco();
+      });
+    }
+    const btnEndAnt = $('#btn-end-anterior');
+    if (btnEndAnt) btnEndAnt.addEventListener('click', () => navegarEnderecoSequencial(-1));
+    const btnEndProx = $('#btn-end-proximo');
+    if (btnEndProx) btnEndProx.addEventListener('click', () => navegarEnderecoSequencial(1));
+    const btnEndPendente = $('#btn-end-proximo-pendente');
+    if (btnEndPendente) btnEndPendente.addEventListener('click', () => navegarEnderecoSequencial('proximo_pendente'));
+    const btnConcluirEnd = $('#btn-concluir-endereco-atual');
+    if (btnConcluirEnd) btnConcluirEnd.addEventListener('click', alternarConclusaoEnderecoAtual);
+    const btnToggleEsp = $('#btn-toggle-esperados-contagem');
+    if (btnToggleEsp) {
+      btnToggleEsp.addEventListener('click', () => {
+        mostrarEsperadosEndereco = !mostrarEsperadosEndereco;
+        renderizarPainelEnderecoContagem();
+        manterFoco();
+      });
+    }
 
     // Multiplicador / Quantidade
     const campoMulti = $('#campo-multiplicador');
@@ -227,12 +363,53 @@ const Contagem = (() => {
     const prods = await DB.getAll('produtos', 'inventarioId', invId);
     // Set com os EANs dos produtos originais do estoque (excluindo os avulsos criados na contagem)
     cacheEansOriginais = new Set();
+    cacheProdutosMapa = new Map();
     for (let i = 0; i < prods.length; i++) {
+      cacheProdutosMapa.set(prods[i].ean, prods[i]);
       if (!prods[i].cadastradoNaContagem) {
         cacheEansOriginais.add(prods[i].ean);
       }
     }
     cacheTotalProdsCadastro = cacheEansOriginais.size;
+
+    // Carrega endereços operacionais e vínculos (quando módulo Enderecos disponível)
+    cacheVinculosPorEan = new Map();
+    cacheVinculosPorEndId = new Map();
+    cacheBipsPorEndEan = new Map();
+    const mapaCodigoParaEndId = new Map();
+
+    if (typeof Enderecos !== 'undefined') {
+      enderecosOperacionais = await Enderecos.listarEnderecosOperacionaisInventario(invId);
+      for (let i = 0; i < enderecosOperacionais.length; i++) {
+        const e = enderecosOperacionais[i];
+        mapaCodigoParaEndId.set(Enderecos.normalizarCodigoEndereco(e.codigo), Number(e.id));
+      }
+      const vincs = await DB.getAll('vinculosEndereco', 'inventarioId', invId);
+      for (let i = 0; i < vincs.length; i++) {
+        const v = vincs[i];
+        if (!cacheVinculosPorEan.has(v.ean)) cacheVinculosPorEan.set(v.ean, []);
+        cacheVinculosPorEan.get(v.ean).push(v);
+
+        const eid = Number(v.enderecoId);
+        if (!cacheVinculosPorEndId.has(eid)) cacheVinculosPorEndId.set(eid, []);
+        cacheVinculosPorEndId.get(eid).push(v);
+      }
+
+      // Restaura endereço atual salvo para este inventário (se existir e pertencer à lista)
+      const prefEnd = await DB.get('configuracoes', `pref_end_atual_${invId}`);
+      const idsValidos = new Set(enderecosOperacionais.map(e => Number(e.id)));
+      if (prefEnd && prefEnd.valor && idsValidos.has(Number(prefEnd.valor))) {
+        enderecoAtualId = Number(prefEnd.valor);
+      } else if (enderecoAtualId && !idsValidos.has(Number(enderecoAtualId))) {
+        enderecoAtualId = null;
+      } else if (!enderecoAtualId && inventarioAtivo.escopoEndereco && enderecosOperacionais.length > 0) {
+        const primeiroPendente = enderecosOperacionais.find(e => e.statusContagem !== 'concluido') || enderecosOperacionais[0];
+        enderecoAtualId = Number(primeiroPendente.id);
+      }
+    } else {
+      enderecosOperacionais = [];
+      enderecoAtualId = null;
+    }
 
     const todasBips = await DB.getAll('bipagens', 'inventarioId', invId);
     cacheTotalRegistrosBip = todasBips.length;
@@ -250,9 +427,278 @@ const Contagem = (() => {
         }
       }
       cachePorEan.set(b.ean, (cachePorEan.get(b.ean) || 0) + q);
+
+      if (typeof Enderecos !== 'undefined' && q > 0) {
+        const eid = b.enderecoId
+          ? Number(b.enderecoId)
+          : (b.local && b.local !== '-' ? mapaCodigoParaEndId.get(Enderecos.normalizarCodigoEndereco(b.local)) : null);
+        if (eid) {
+          if (!cacheBipsPorEndEan.has(eid)) cacheBipsPorEndEan.set(eid, new Map());
+          const m = cacheBipsPorEndEan.get(eid);
+          m.set(b.ean, (m.get(b.ean) || 0) + q);
+        }
+      }
     }
     cacheInvId = invId;
+    sincronizarCampoLocalComEnderecoAtual();
     renderizarMetricasDoCache();
+    renderizarPainelEnderecoContagem();
+  }
+
+  function obterEnderecoAtualObj() {
+    if (!enderecoAtualId) return null;
+    return enderecosOperacionais.find(e => Number(e.id) === Number(enderecoAtualId)) || null;
+  }
+
+  function sincronizarCampoLocalComEnderecoAtual() {
+    const endAtual = obterEnderecoAtualObj();
+    const campoLoc = $('#campo-local');
+    if (!campoLoc) return;
+    if (endAtual) {
+      campoLoc.value = endAtual.codigo;
+    }
+  }
+
+  async function sincronizarEnderecoPeloCampoLocal() {
+    if (typeof Enderecos === 'undefined' || !inventarioAtivo) return;
+    const campoLoc = $('#campo-local');
+    if (!campoLoc) return;
+    const cod = Enderecos.normalizarCodigoEndereco(campoLoc.value);
+    const achado = enderecosOperacionais.find(e => Enderecos.normalizarCodigoEndereco(e.codigo) === cod);
+    if (achado) {
+      await selecionarEnderecoContagem(achado.id);
+    } else if (enderecoAtualId) {
+      enderecoAtualId = null;
+      await DB.delete('configuracoes', `pref_end_atual_${inventarioAtivo.id}`);
+      renderizarPainelEnderecoContagem();
+    }
+  }
+
+  async function selecionarEnderecoContagem(novoEndId, { exibirAviso = false } = {}) {
+    if (!inventarioAtivo) return;
+    enderecoAtualId = novoEndId ? Number(novoEndId) : null;
+    if (enderecoAtualId) {
+      await DB.put('configuracoes', { chave: `pref_end_atual_${inventarioAtivo.id}`, valor: enderecoAtualId });
+      sincronizarCampoLocalComEnderecoAtual();
+      await salvarPreferenciasOperador();
+      const obj = obterEnderecoAtualObj();
+      if (exibirAviso && obj) {
+        toast(`📍 Endereço ativo: ${obj.codigo}`);
+      }
+    } else {
+      await DB.delete('configuracoes', `pref_end_atual_${inventarioAtivo.id}`);
+    }
+    const alertaPos = $('#alerta-posicao-contagem');
+    if (alertaPos) alertaPos.style.display = 'none';
+    renderizarPainelEnderecoContagem();
+  }
+
+  async function navegarEnderecoSequencial(direcao) {
+    if (!enderecosOperacionais.length) return;
+    const idxAtual = enderecoAtualId
+      ? enderecosOperacionais.findIndex(e => Number(e.id) === Number(enderecoAtualId))
+      : -1;
+
+    let novoIdx = 0;
+    if (direcao === 'proximo_pendente') {
+      const inicio = idxAtual >= 0 ? idxAtual + 1 : 0;
+      let achou = -1;
+      for (let k = 0; k < enderecosOperacionais.length; k++) {
+        const cand = (inicio + k) % enderecosOperacionais.length;
+        if (enderecosOperacionais[cand].statusContagem !== 'concluido') {
+          achou = cand;
+          break;
+        }
+      }
+      if (achou === -1) {
+        toast('Todos os endereços do escopo já estão concluídos!');
+        manterFoco();
+        return;
+      }
+      novoIdx = achou;
+    } else if (idxAtual === -1) {
+      novoIdx = direcao > 0 ? 0 : enderecosOperacionais.length - 1;
+    } else {
+      novoIdx = (idxAtual + direcao + enderecosOperacionais.length) % enderecosOperacionais.length;
+    }
+
+    await selecionarEnderecoContagem(enderecosOperacionais[novoIdx].id, { exibirAviso: true });
+    manterFoco();
+  }
+
+  async function alternarConclusaoEnderecoAtual() {
+    if (!inventarioAtivo || inventarioAtivo.status !== 'aberto' || typeof Enderecos === 'undefined') return;
+    const endAtual = obterEnderecoAtualObj();
+    if (!endAtual) {
+      toast('Selecione um endereço estruturado para concluir.', true);
+      return;
+    }
+
+    try {
+      if (endAtual.statusContagem === 'concluido') {
+        await Enderecos.reabrirEnderecoInventario(inventarioAtivo.id, endAtual.id);
+        toast(`Endereço "${endAtual.codigo}" reaberto para contagem.`);
+        await sincronizarCacheMetricas();
+      } else {
+        const opRes = await obterOperadorValidadoDaTela();
+        const nomeOp = opRes ? opRes.operadorExibicao : 'Operador';
+        await Enderecos.concluirEnderecoInventario(inventarioAtivo.id, endAtual.id, nomeOp);
+        await sincronizarCacheMetricas();
+
+        // Verifica se há próximo pendente para avançar automaticamente na rota
+        const pendentesRestantes = enderecosOperacionais.filter(e => e.statusContagem !== 'concluido');
+        if (pendentesRestantes.length > 0) {
+          toast(`✅ Endereço "${endAtual.codigo}" concluído! Avançando para o próximo pendente...`);
+          await navegarEnderecoSequencial('proximo_pendente');
+        } else {
+          toast(`🎉 Endereço "${endAtual.codigo}" concluído! Todos os endereços do escopo foram conferidos (o inventário segue aberto).`);
+        }
+      }
+    } catch (err) {
+      toast(err.message, true);
+    }
+    manterFoco();
+  }
+
+  function renderizarPainelEnderecoContagem() {
+    const cardWms = $('#card-wms-contagem');
+    if (!cardWms) return;
+
+    if (typeof Enderecos === 'undefined' || enderecosOperacionais.length === 0) {
+      cardWms.style.display = 'none';
+      return;
+    }
+    cardWms.style.display = 'block';
+
+    const sel = $('#select-endereco-contagem');
+    if (sel) {
+      let html = '<option value="">-- Contagem livre (sem endereço estruturado fixo) --</option>';
+      for (let i = 0; i < enderecosOperacionais.length; i++) {
+        const e = enderecosOperacionais[i];
+        const bipsMap = cacheBipsPorEndEan.get(Number(e.id));
+        const temBip = bipsMap && bipsMap.size > 0;
+        const icone = e.statusContagem === 'concluido' ? '✓ ' : (temBip ? '● ' : '○ ');
+        const selected = enderecoAtualId && Number(enderecoAtualId) === Number(e.id) ? 'selected' : '';
+        html += `<option value="${Number(e.id)}" ${selected}>${icone}[${i + 1}/${enderecosOperacionais.length}] ${esc(e.codigo)} — ${esc(Enderecos.formatarResumoNiveis(e))}</option>`;
+      }
+      sel.innerHTML = html;
+    }
+
+    const qtdInventariados = enderecosOperacionais.filter(e => {
+      const m = cacheBipsPorEndEan.get(Number(e.id));
+      return e.statusContagem === 'concluido' || (m && m.size > 0);
+    }).length;
+    const qtdConcluidos = enderecosOperacionais.filter(e => e.statusContagem === 'concluido').length;
+    const elResumoEscopo = $('#wms-resumo-escopo-contagem');
+    if (elResumoEscopo) {
+      elResumoEscopo.textContent = `Endereços: ${fmtNum(qtdInventariados)}/${fmtNum(enderecosOperacionais.length)} inventariados (${fmtNum(qtdConcluidos)} concluídos)`;
+    }
+
+    const endAtual = obterEnderecoAtualObj();
+    const boxDetalhe = $('#wms-detalhe-endereco-atual');
+    const btnConcluir = $('#btn-concluir-endereco-atual');
+    const boxEsperados = $('#wms-lista-esperados-contagem');
+
+    if (!endAtual) {
+      if (boxDetalhe) {
+        boxDetalhe.innerHTML = '<span class="muted">Nenhum endereço estruturado fixado. Selecione um endereço acima ou bipe a etiqueta da prateleira (ex.: <code>LOC:CODIGO</code> ou código do endereço).</span>';
+      }
+      if (btnConcluir) btnConcluir.style.display = 'none';
+      if (boxEsperados) boxEsperados.style.display = 'none';
+      return;
+    }
+
+    const idxPos = enderecosOperacionais.findIndex(e => Number(e.id) === Number(endAtual.id)) + 1;
+    const vincsEnd = cacheVinculosPorEndId.get(Number(endAtual.id)) || [];
+    const mapaBips = cacheBipsPorEndEan.get(Number(endAtual.id)) || new Map();
+
+    let skusEsperadosLidos = 0;
+    for (let i = 0; i < vincsEnd.length; i++) {
+      if ((mapaBips.get(vincsEnd[i].ean) || 0) > 0) skusEsperadosLidos++;
+    }
+    let unidadesNoEnd = 0;
+    let naoPrevistosNoEnd = 0;
+    const setEsp = new Set(vincsEnd.map(v => v.ean));
+    for (const [ean, q] of mapaBips.entries()) {
+      unidadesNoEnd += q;
+      if (!setEsp.has(ean)) naoPrevistosNoEnd++;
+    }
+
+    const pctEnd = vincsEnd.length > 0
+      ? (endAtual.statusContagem === 'concluido' ? 100 : Math.min(100, Math.round((skusEsperadosLidos / vincsEnd.length) * 100)))
+      : (endAtual.statusContagem === 'concluido' || unidadesNoEnd > 0 ? 100 : 0);
+
+    const badgeSt = endAtual.statusContagem === 'concluido'
+      ? '<span class="badge-status OK">Concluído ✓</span>'
+      : (unidadesNoEnd > 0 ? '<span class="badge-status SOBRA">Em contagem</span>' : '<span class="badge-status NAO_CONTADO">Pendente</span>');
+
+    if (boxDetalhe) {
+      boxDetalhe.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+          <div>
+            <span class="muted" style="font-size:12px;">Posição ${idxPos} de ${enderecosOperacionais.length}:</span>
+            <code style="font-size:17px; color:#fff; margin:0 8px;"><strong>${esc(endAtual.codigo)}</strong></code>
+            ${badgeSt}
+            <div class="muted" style="font-size:12px; margin-top:2px;">${esc(Enderecos.formatarResumoNiveis(endAtual))}</div>
+          </div>
+          <div style="text-align:right; font-size:13px;">
+            SKUs esperados lidos: <strong>${fmtNum(skusEsperadosLidos)} / ${fmtNum(vincsEnd.length)}</strong> |
+            Unidades no endereço: <strong>${fmtNum(unidadesNoEnd)}</strong>
+            ${naoPrevistosNoEnd > 0 ? ` | <span style="color:var(--warn); font-weight:700;">${fmtNum(naoPrevistosNoEnd)} não previsto(s)</span>` : ''}
+          </div>
+        </div>
+        <div class="progresso-barra" style="height:8px;">
+          <div class="progresso-fill" style="width:${pctEnd}%;"></div>
+        </div>
+      `;
+    }
+
+    if (btnConcluir) {
+      btnConcluir.style.display = 'inline-flex';
+      btnConcluir.textContent = endAtual.statusContagem === 'concluido' ? '↩ Reabrir Endereço' : '✅ Concluir Endereço';
+      btnConcluir.className = endAtual.statusContagem === 'concluido' ? 'btn btn-sm' : 'btn btn-sm btn-primary';
+    }
+
+    const btnToggleEsp = $('#btn-toggle-esperados-contagem');
+    if (btnToggleEsp) {
+      btnToggleEsp.textContent = mostrarEsperadosEndereco
+        ? `🔼 Ocultar Esperados (${vincsEnd.length})`
+        : `📋 Esperados no Endereço (${vincsEnd.length})`;
+    }
+
+    if (boxEsperados) {
+      if (!mostrarEsperadosEndereco) {
+        boxEsperados.style.display = 'none';
+      } else {
+        boxEsperados.style.display = 'block';
+        const tbodyEsp = $('#tbody-esperados-contagem');
+        if (tbodyEsp) {
+          if (vincsEnd.length === 0) {
+            tbodyEsp.innerHTML = '<tr><td colspan="4" class="muted" style="text-align:center;">Nenhum produto pré-vinculado a este endereço.</td></tr>';
+          } else {
+            tbodyEsp.innerHTML = vincsEnd.map(v => {
+              const p = cacheProdutosMapa.get(v.ean);
+              const todosV = cacheVinculosPorEan.get(v.ean) || [];
+              const esp = (v.qtdEsperada !== null && v.qtdEsperada !== undefined)
+                ? v.qtdEsperada
+                : (todosV.length === 1 && p ? p.qtdEstoque : null);
+              const lido = mapaBips.get(v.ean) || 0;
+              const cor = esp !== null
+                ? (lido === esp ? 'color:var(--ok)' : (lido > 0 ? 'color:var(--warn)' : 'color:var(--muted)'))
+                : (lido > 0 ? 'color:var(--ok)' : 'color:var(--muted)');
+              return `
+                <tr>
+                  <td><code>${esc(p ? p.codigo : v.codigoProduto)}</code> <small class="muted">(${esc(v.ean)})</small></td>
+                  <td><strong>${esc(p ? p.descricao : v.ean)}</strong></td>
+                  <td style="text-align:right">${esp !== null ? fmtNum(esp) : '<span class="muted">Multi</span>'}</td>
+                  <td style="text-align:right; font-weight:700; ${cor}">${fmtNum(lido)}</td>
+                </tr>
+              `;
+            }).join('');
+          }
+        }
+      }
+    }
   }
 
   function renderizarMetricasDoCache() {
@@ -331,6 +777,25 @@ const Contagem = (() => {
     const ean = normalizarEan(eanBruto);
     if (!ean) return;
 
+    // 0. Verifica se é etiqueta explícita de endereço físico (LOC: / END:) antes mesmo de exigir operador
+    if (typeof Enderecos !== 'undefined' && /^(END:|LOC:)/i.test(String(eanBruto ?? '').trim())) {
+      const resTag = await Enderecos.resolverLeituraEtiquetaEndereco(inventarioAtivo.id, eanBruto);
+      if (resTag && resTag.endereco) {
+        ultimoEan = '';
+        ultimoTimestamp = 0;
+        if (!enderecosOperacionais.some(e => Number(e.id) === Number(resTag.endereco.id))) {
+          enderecosOperacionais.push({ ...resTag.endereco, statusContagem: 'pendente' });
+        }
+        somSucesso();
+        await selecionarEnderecoContagem(resTag.endereco.id, { exibirAviso: true });
+        return;
+      }
+    }
+
+    // Valida identificação do operador antes de registrar ou travar anti-duplicidade
+    const opRes = await obterOperadorValidadoDaTela();
+    if (!opRes) return;
+
     const agora = Date.now();
     const inputEan = $('#input-ean');
 
@@ -343,15 +808,37 @@ const Contagem = (() => {
       return;
     }
 
+    // 3a. Busca produto no IndexedDB pelo índice composto inv_ean (O(log N), sem getAll!)
+    const produto = await DB.getOne('produtos', 'inv_ean', [inventarioAtivo.id, ean]);
+
+    // Se não é um EAN de produto, verifica se o leitor bipou o código de barras direto de um endereço físico
+    if (!produto && typeof Enderecos !== 'undefined') {
+      const resEnd = await Enderecos.resolverLeituraEtiquetaEndereco(inventarioAtivo.id, eanBruto);
+      if (resEnd && resEnd.endereco) {
+        ultimoEan = '';
+        ultimoTimestamp = 0;
+        if (!enderecosOperacionais.some(e => Number(e.id) === Number(resEnd.endereco.id))) {
+          enderecosOperacionais.push({ ...resEnd.endereco, statusContagem: 'pendente' });
+        }
+        somSucesso();
+        await selecionarEnderecoContagem(resEnd.endereco.id, { exibirAviso: true });
+        return;
+      }
+    }
+
+    // Bloqueia lançamentos acidentais caso o endereço atual já tenha sido marcado como concluído
+    const endAtual = obterEnderecoAtualObj();
+    if (endAtual && endAtual.statusContagem === 'concluido') {
+      somErro();
+      toast(`O endereço "${endAtual.codigo}" já foi concluído. Clique em "Reabrir Endereço" para lançar leituras nele.`, true);
+      return;
+    }
+
     ultimoEan = ean;
     ultimoTimestamp = agora;
 
     const qtdMultiplicador = Math.min(9999, Math.max(1, parseInt($('#campo-multiplicador').value, 10) || 1));
-    const operador = $('#campo-operador').value.trim() || 'Padrão';
-    const local = $('#campo-local').value.trim().toUpperCase() || '-';
-
-    // 3a. Busca produto no IndexedDB pelo índice composto inv_ean (O(log N), sem getAll!)
-    const produto = await DB.getOne('produtos', 'inv_ean', [inventarioAtivo.id, ean]);
+    const local = endAtual ? endAtual.codigo : ($('#campo-local').value.trim().toUpperCase() || '-');
 
     if (!produto) {
       // Código inexistente = som de erro + alerta vermelho visual
@@ -362,42 +849,113 @@ const Contagem = (() => {
       return;
     }
 
-    // Código encontrado: grava a bipagem
+    if (cacheInvId !== inventarioAtivo.id) {
+      await sincronizarCacheMetricas();
+    }
+
+    const saldoAnterior = cachePorEan.get(produto.ean) || 0;
+    const ehRecontagem = cachePorEan.has(produto.ean);
+    const saldoNovo = saldoAnterior + qtdMultiplicador;
+    const dataHoraIso = new Date().toISOString();
+
+    // Código encontrado: grava a bipagem com vínculo de operador, endereço e rastreabilidade
     const novaBipagem = {
       inventarioId: inventarioAtivo.id,
       ean: produto.ean,
       codigo: produto.codigo,
       descricao: produto.descricao,
       quantidade: qtdMultiplicador,
-      operador,
+      operador: opRes.operadorExibicao,
+      operadorId: opRes.operadorId,
+      operadorCodigo: opRes.operadorCodigo,
+      operadorNome: opRes.operadorNome,
+      tipoLancamento: ehRecontagem ? 'RECONTAGEM' : 'CONTAGEM',
+      qtdAcumuladaAntes: saldoAnterior,
+      qtdAcumuladaDepois: saldoNovo,
+      enderecoId: endAtual ? Number(endAtual.id) : null,
       local,
-      dataHora: new Date().toISOString()
+      dataHora: dataHoraIso
     };
 
     const idBipagem = await DB.add('bipagens', novaBipagem);
     idUltimaBipagem = idBipagem;
 
+    if (typeof Operadores !== 'undefined') {
+      await Operadores.registrarEventoAuditoria({
+        inventarioId: inventarioAtivo.id,
+        inventarioNome: inventarioAtivo.nome,
+        tipoEvento: ehRecontagem ? 'RECONTAGEM' : 'CONTAGEM_INICIAL',
+        bipagemId: idBipagem,
+        ean: produto.ean,
+        codigo: produto.codigo,
+        descricao: produto.descricao,
+        local,
+        operadorId: opRes.operadorId,
+        operadorCodigo: opRes.operadorCodigo,
+        operadorNome: opRes.operadorNome,
+        operadorExibicao: opRes.operadorExibicao,
+        qtdLancamentoAnterior: 0,
+        qtdLancamentoNovo: qtdMultiplicador,
+        saldoProdutoAnterior: saldoAnterior,
+        saldoProdutoNovo: saldoNovo,
+        dataHora: dataHoraIso
+      });
+    }
+
     somSucesso();
     $('#alerta-nao-cadastrado').style.display = 'none';
 
     // Atualiza contadores em O(1) usando o cache em memória
-    if (cacheInvId !== inventarioAtivo.id) {
-      await sincronizarCacheMetricas();
-    } else {
-      cacheTotalRegistrosBip += 1;
-      cacheTotalPecas += qtdMultiplicador;
-      if (!cachePorEan.has(produto.ean) && cacheEansOriginais.has(produto.ean)) {
-        cacheTotalProdsLidos += 1;
-      }
-      const novoAcumulado = (cachePorEan.get(produto.ean) || 0) + qtdMultiplicador;
-      cachePorEan.set(produto.ean, novoAcumulado);
-      renderizarMetricasDoCache();
+    cacheTotalRegistrosBip += 1;
+    cacheTotalPecas += qtdMultiplicador;
+    if (!ehRecontagem && cacheEansOriginais.has(produto.ean)) {
+      cacheTotalProdsLidos += 1;
+    }
+    cachePorEan.set(produto.ean, saldoNovo);
+    if (endAtual) {
+      const eid = Number(endAtual.id);
+      if (!cacheBipsPorEndEan.has(eid)) cacheBipsPorEndEan.set(eid, new Map());
+      const m = cacheBipsPorEndEan.get(eid);
+      m.set(produto.ean, (m.get(produto.ean) || 0) + qtdMultiplicador);
     }
 
-    const totalContadoItem = cachePorEan.get(produto.ean) || qtdMultiplicador;
-    exibirUltimoItemBipado(produto, totalContadoItem);
+    verificarAlertaPosicionalProduto(produto, endAtual, local);
+    renderizarMetricasDoCache();
+    renderizarPainelEnderecoContagem();
+
+    exibirUltimoItemBipado(produto, saldoNovo);
     resetarMultiplicador();
     await carregarUltimasBipagens();
+  }
+
+  /* Verifica se o item bipado pertence a outro endereço físico cadastrado */
+  function verificarAlertaPosicionalProduto(produto, endAtual, localInformado) {
+    const boxAlertaPos = $('#alerta-posicao-contagem');
+    if (!boxAlertaPos || typeof Enderecos === 'undefined') return;
+
+    const vincs = cacheVinculosPorEan.get(produto.ean) || [];
+    if (vincs.length === 0) {
+      if (endAtual && (cacheVinculosPorEndId.get(Number(endAtual.id)) || []).length > 0) {
+        boxAlertaPos.innerHTML = `ℹ️ <strong>Produto não previsto neste endereço:</strong> "${esc(produto.descricao)}" não possui endereço vinculado no cadastro (contabilizado em <code>${esc(endAtual.codigo)}</code>).`;
+        boxAlertaPos.style.display = 'block';
+      } else {
+        boxAlertaPos.style.display = 'none';
+      }
+      return;
+    }
+
+    const estaNoEnderecoCorreto = endAtual
+      ? vincs.some(v => Number(v.enderecoId) === Number(endAtual.id))
+      : (localInformado && localInformado !== '-' && vincs.some(v => Enderecos.normalizarCodigoEndereco(v.enderecoCodigo) === Enderecos.normalizarCodigoEndereco(localInformado)));
+
+    if (!estaNoEnderecoCorreto && (endAtual || (localInformado && localInformado !== '-'))) {
+      const originais = vincs.map(v => v.enderecoCodigo).join(', ');
+      const ondeLido = endAtual ? endAtual.codigo : localInformado;
+      boxAlertaPos.innerHTML = `⚠️ <strong>Produto em endereço diferente do cadastrado!</strong> "${esc(produto.descricao)}" está vinculado a <code>${esc(originais)}</code>, mas foi bipado em <code>${esc(ondeLido)}</code>.`;
+      boxAlertaPos.style.display = 'block';
+    } else {
+      boxAlertaPos.style.display = 'none';
+    }
   }
 
   function resetarMultiplicador() {
@@ -451,6 +1009,8 @@ const Contagem = (() => {
   }
 
   function fecharModalManual() {
+    ultimoEan = '';
+    ultimoTimestamp = 0;
     $('#modal-manual').classList.remove('aberto');
     manterFoco();
   }
@@ -462,6 +1022,9 @@ const Contagem = (() => {
       return;
     }
 
+    const opRes = await obterOperadorValidadoDaTela();
+    if (!opRes) return;
+
     const btnSubmit = e.target.querySelector('button[type="submit"]');
     if (btnSubmit) btnSubmit.disabled = true;
 
@@ -469,8 +1032,12 @@ const Contagem = (() => {
       const ean = normalizarEan($('#manual-ean').value);
       const desc = $('#manual-desc').value.trim();
       const qtd = Math.min(9999, Math.max(1, parseInt($('#manual-qtd').value, 10) || 1));
-      const local = $('#manual-local').value.trim().toUpperCase() || '-';
-      const operador = $('#campo-operador').value.trim() || 'Padrão';
+      const endAtualManual = obterEnderecoAtualObj();
+      if (endAtualManual && endAtualManual.statusContagem === 'concluido') {
+        toast(`O endereço "${endAtualManual.codigo}" já foi concluído. Reabra-o antes de lançar itens.`, true);
+        return;
+      }
+      const local = endAtualManual ? endAtualManual.codigo : ($('#manual-local').value.trim().toUpperCase() || '-');
 
       if (!ean || !desc) return;
 
@@ -489,7 +1056,16 @@ const Contagem = (() => {
           cadastradoNaContagem: true
         };
         await DB.add('produtos', prodExistente);
+        cacheProdutosMapa.set(ean, prodExistente);
       }
+
+      if (cacheInvId !== inventarioAtivo.id) {
+        await sincronizarCacheMetricas();
+      }
+      const saldoAnterior = cachePorEan.get(ean) || 0;
+      const ehRecontagem = cachePorEan.has(ean);
+      const saldoNovo = saldoAnterior + qtd;
+      const dataHoraIso = new Date().toISOString();
 
       const novaBipagem = {
         inventarioId: inventarioAtivo.id,
@@ -497,17 +1073,51 @@ const Contagem = (() => {
         codigo: prodExistente.codigo || 'AVULSO',
         descricao: prodExistente.descricao || desc,
         quantidade: qtd,
-        operador,
+        operador: opRes.operadorExibicao,
+        operadorId: opRes.operadorId,
+        operadorCodigo: opRes.operadorCodigo,
+        operadorNome: opRes.operadorNome,
+        tipoLancamento: ehRecontagem ? 'RECONTAGEM' : 'CADASTRO_AVULSO',
+        qtdAcumuladaAntes: saldoAnterior,
+        qtdAcumuladaDepois: saldoNovo,
+        enderecoId: endAtualManual ? Number(endAtualManual.id) : null,
         local,
-        dataHora: new Date().toISOString()
+        dataHora: dataHoraIso
       };
       const idBip = await DB.add('bipagens', novaBipagem);
       idUltimaBipagem = idBip;
 
+      if (typeof Operadores !== 'undefined') {
+        await Operadores.registrarEventoAuditoria({
+          inventarioId: inventarioAtivo.id,
+          inventarioNome: inventarioAtivo.nome,
+          tipoEvento: ehRecontagem ? 'RECONTAGEM' : 'CADASTRO_AVULSO',
+          bipagemId: idBip,
+          ean,
+          codigo: prodExistente.codigo || 'AVULSO',
+          descricao: prodExistente.descricao || desc,
+          local,
+          operadorId: opRes.operadorId,
+          operadorCodigo: opRes.operadorCodigo,
+          operadorNome: opRes.operadorNome,
+          operadorExibicao: opRes.operadorExibicao,
+          qtdLancamentoAnterior: 0,
+          qtdLancamentoNovo: qtd,
+          saldoProdutoAnterior: saldoAnterior,
+          saldoProdutoNovo: saldoNovo,
+          dataHora: dataHoraIso
+        });
+      }
+
       cacheTotalRegistrosBip += 1;
       cacheTotalPecas += qtd;
-      const totalAcum = (cachePorEan.get(ean) || 0) + qtd;
-      cachePorEan.set(ean, totalAcum);
+      cachePorEan.set(ean, saldoNovo);
+      if (endAtualManual) {
+        const eid = Number(endAtualManual.id);
+        if (!cacheBipsPorEndEan.has(eid)) cacheBipsPorEndEan.set(eid, new Map());
+        const m = cacheBipsPorEndEan.get(eid);
+        m.set(ean, (m.get(ean) || 0) + qtd);
+      }
 
       somSucesso();
       toast(`Item "${desc}" registrado com sucesso.`);
@@ -515,8 +1125,9 @@ const Contagem = (() => {
       fecharModalManual();
       resetarMultiplicador();
 
-      exibirUltimoItemBipado(prodExistente, totalAcum);
+      exibirUltimoItemBipado(prodExistente, saldoNovo);
       renderizarMetricasDoCache();
+      renderizarPainelEnderecoContagem();
       await carregarUltimasBipagens();
       manterFoco();
     } finally {
@@ -544,8 +1155,39 @@ const Contagem = (() => {
     const bipagem = await DB.get('bipagens', idUltimaBipagem);
     if (!bipagem) return;
 
+    const opRes = await obterOperadorValidadoDaTela();
+    if (!opRes) return;
+
     if (confirm(`Desfazer a última bipagem de ${bipagem.quantidade}x "${bipagem.descricao}"?`)) {
+      if (cacheInvId !== inventarioAtivo.id) {
+        await sincronizarCacheMetricas();
+      }
+      const qtdRemovida = Number(bipagem.quantidade) || 0;
+      const saldoAnterior = cachePorEan.get(bipagem.ean) || qtdRemovida;
+      const saldoNovo = Math.max(0, saldoAnterior - qtdRemovida);
+
       await DB.delete('bipagens', idUltimaBipagem);
+      if (typeof Operadores !== 'undefined') {
+        await Operadores.registrarEventoAuditoria({
+          inventarioId: inventarioAtivo.id,
+          inventarioNome: inventarioAtivo.nome,
+          tipoEvento: 'ESTORNO_LEITURA',
+          bipagemId: bipagem.id,
+          ean: bipagem.ean,
+          codigo: bipagem.codigo,
+          descricao: bipagem.descricao,
+          local: bipagem.local,
+          operadorId: opRes.operadorId,
+          operadorCodigo: opRes.operadorCodigo,
+          operadorNome: opRes.operadorNome,
+          operadorExibicao: opRes.operadorExibicao,
+          qtdLancamentoAnterior: qtdRemovida,
+          qtdLancamentoNovo: 0,
+          saldoProdutoAnterior: saldoAnterior,
+          saldoProdutoNovo: saldoNovo,
+          observacao: 'Desfazer última bipagem'
+        });
+      }
       const avulsoRemovido = await limparProdutoAvulsoSeSemBipagens(inventarioAtivo.id, bipagem.ean);
       ultimoEan = '';
       ultimoTimestamp = 0;
@@ -656,12 +1298,48 @@ const Contagem = (() => {
       return;
     }
 
+    const opRes = await obterOperadorValidadoDaTela();
+    if (!opRes) return;
+
+    if (cacheInvId !== inventarioAtivo.id) {
+      await sincronizarCacheMetricas();
+    }
+    const qtdAnterior = Number(bipagem.quantidade) || 0;
+    const saldoAnterior = cachePorEan.get(bipagem.ean) || qtdAnterior;
+    const saldoNovo = Math.max(0, saldoAnterior - qtdAnterior + novaQtd);
+    const dataHoraIso = new Date().toISOString();
+
     bipagem.quantidade = novaQtd;
+    bipagem.editadoPor = opRes.operadorExibicao;
+    bipagem.editadoEm = dataHoraIso;
     await DB.put('bipagens', bipagem);
+
+    if (typeof Operadores !== 'undefined' && qtdAnterior !== novaQtd) {
+      await Operadores.registrarEventoAuditoria({
+        inventarioId: inventarioAtivo.id,
+        inventarioNome: inventarioAtivo.nome,
+        tipoEvento: 'EDICAO_QUANTIDADE',
+        bipagemId: bipagem.id,
+        ean: bipagem.ean,
+        codigo: bipagem.codigo,
+        descricao: bipagem.descricao,
+        local: bipagem.local,
+        operadorId: opRes.operadorId,
+        operadorCodigo: opRes.operadorCodigo,
+        operadorNome: opRes.operadorNome,
+        operadorExibicao: opRes.operadorExibicao,
+        qtdLancamentoAnterior: qtdAnterior,
+        qtdLancamentoNovo: novaQtd,
+        saldoProdutoAnterior: saldoAnterior,
+        saldoProdutoNovo: saldoNovo,
+        dataHora: dataHoraIso
+      });
+    }
+
     ultimoEan = '';
     ultimoTimestamp = 0;
     fecharModalEditarBipagem();
-    toast('Quantidade atualizada com sucesso.');
+    toast('Quantidade atualizada e registrada no histórico.');
     await sincronizarCacheMetricas();
     await carregarUltimasBipagens();
     manterFoco();
@@ -676,8 +1354,39 @@ const Contagem = (() => {
     const bipagem = await DB.get('bipagens', id);
     if (!bipagem) return;
 
+    const opRes = await obterOperadorValidadoDaTela();
+    if (!opRes) return;
+
     if (confirm(`Excluir esta leitura de ${bipagem.quantidade}x "${bipagem.descricao}"?`)) {
+      if (cacheInvId !== inventarioAtivo.id) {
+        await sincronizarCacheMetricas();
+      }
+      const qtdRemovida = Number(bipagem.quantidade) || 0;
+      const saldoAnterior = cachePorEan.get(bipagem.ean) || qtdRemovida;
+      const saldoNovo = Math.max(0, saldoAnterior - qtdRemovida);
+
       await DB.delete('bipagens', id);
+      if (typeof Operadores !== 'undefined') {
+        await Operadores.registrarEventoAuditoria({
+          inventarioId: inventarioAtivo.id,
+          inventarioNome: inventarioAtivo.nome,
+          tipoEvento: 'ESTORNO_LEITURA',
+          bipagemId: bipagem.id,
+          ean: bipagem.ean,
+          codigo: bipagem.codigo,
+          descricao: bipagem.descricao,
+          local: bipagem.local,
+          operadorId: opRes.operadorId,
+          operadorCodigo: opRes.operadorCodigo,
+          operadorNome: opRes.operadorNome,
+          operadorExibicao: opRes.operadorExibicao,
+          qtdLancamentoAnterior: qtdRemovida,
+          qtdLancamentoNovo: 0,
+          saldoProdutoAnterior: saldoAnterior,
+          saldoProdutoNovo: saldoNovo,
+          observacao: 'Exclusão manual de leitura'
+        });
+      }
       const avulsoRemovido = await limparProdutoAvulsoSeSemBipagens(inventarioAtivo.id, bipagem.ean);
       ultimoEan = '';
       ultimoTimestamp = 0;
@@ -694,6 +1403,13 @@ const Contagem = (() => {
   async function simularContagemArquivo(file) {
     if (!inventarioAtivo || inventarioAtivo.status !== 'aberto') {
       toast('Selecione um inventário aberto para simular a contagem.', true);
+      return;
+    }
+
+    const opRes = await obterOperadorValidadoDaTela();
+    if (!opRes) {
+      $('#input-simular-txt').value = '';
+      $('#modal-simular').classList.remove('aberto');
       return;
     }
 
@@ -728,7 +1444,6 @@ const Contagem = (() => {
       fill.style.width = '35%';
       await new Promise(r => setTimeout(r, 10));
 
-      const operador = $('#campo-operador').value.trim() || 'Simulador';
       const local = $('#campo-local').value.trim().toUpperCase() || 'SIMULAÇÃO';
       const agoraIso = new Date().toISOString();
 
@@ -743,7 +1458,10 @@ const Contagem = (() => {
           codigo: prod ? prod.codigo : 'INEXISTENTE',
           descricao: prod ? prod.descricao : '(Item não cadastrado)',
           quantidade: 1,
-          operador,
+          operador: opRes.operadorExibicao,
+          operadorId: opRes.operadorId,
+          operadorCodigo: opRes.operadorCodigo,
+          operadorNome: opRes.operadorNome,
           local,
           dataHora: agoraIso
         };
@@ -760,6 +1478,27 @@ const Contagem = (() => {
         fill.style.width = pct + '%';
         txt.textContent = `Gravando: ${fmtNum(feitos)} de ${fmtNum(total)} bipagens...`;
       });
+
+      if (typeof Operadores !== 'undefined') {
+        await Operadores.registrarEventoAuditoria({
+          inventarioId: inventarioAtivo.id,
+          inventarioNome: inventarioAtivo.nome,
+          tipoEvento: 'SIMULACAO_LOTE',
+          ean: '(LOTE)',
+          codigo: 'LOTE',
+          descricao: `Simulação em lote (${file.name})`,
+          local,
+          operadorId: opRes.operadorId,
+          operadorCodigo: opRes.operadorCodigo,
+          operadorNome: opRes.operadorNome,
+          operadorExibicao: opRes.operadorExibicao,
+          qtdLancamentoAnterior: 0,
+          qtdLancamentoNovo: loteBipagens.length,
+          saldoProdutoAnterior: 0,
+          saldoProdutoNovo: loteBipagens.length,
+          dataHora: agoraIso
+        });
+      }
 
       fill.style.width = '100%';
       txt.textContent = 'Simulação concluída com sucesso!';
@@ -787,8 +1526,12 @@ const Contagem = (() => {
   return {
     inicializar,
     aoAbrirTela,
+    atualizarSeletorOperadores,
     carregarPreferenciasOperador,
     salvarPreferenciasOperador,
+    selecionarEnderecoContagem,
+    navegarEnderecoSequencial,
+    alternarConclusaoEnderecoAtual,
     desfazerUltimaBipagem,
     editarBipagem,
     excluirBipagem,

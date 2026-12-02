@@ -21,7 +21,10 @@
     <button class="nav-btn" data-tela="inicio"><span class="ico">🏠</span>Início</button>
     <button class="nav-btn" data-tela="importar"><span class="ico">📥</span>Importar</button>
     <button class="nav-btn" data-tela="contagem"><span class="ico">🔫</span>Contagem</button>
+    <button class="nav-btn" data-tela="enderecos"><span class="ico">📍</span>Endereços</button>
+    <button class="nav-btn" data-tela="operadores"><span class="ico">👤</span>Operadores</button>
     <button class="nav-btn" data-tela="divergencias"><span class="ico">⚠️</span>Divergências</button>
+    <button class="nav-btn" data-tela="comparativo"><span class="ico">📈</span>Histórico</button>
     <button class="nav-btn" data-tela="relatorios"><span class="ico">📊</span>Relatórios</button>
     <button class="nav-btn" data-tela="configuracoes"><span class="ico">⚙️</span>Configurações</button>
     <div class="sidebar-footer">
@@ -34,33 +37,210 @@
 
   <main class="content">
     <section id="tela-inicio" class="tela">
-      <div class="topo-acoes">
-        <h1 style="margin-bottom:0; border-bottom:0; padding-bottom:0;">Início</h1>
-        <button type="button" id="btn-carregar-demo" class="btn btn-sm">⚡ Carregar Demo (500 SKUs)</button>
+      <div class="topo-acoes dash-topo">
+        <div>
+          <h1 style="margin-bottom:4px; border-bottom:0; padding-bottom:0;">Painel Executivo de Inventário</h1>
+          <div id="dash-subtitulo" class="dash-subtitulo muted">Visão gerencial consolidada de acuracidade, divergências e progresso operacional</div>
+        </div>
+        <div class="dash-topo-acoes">
+          <button type="button" id="btn-carregar-demo" class="btn btn-sm">⚡ Carregar Demo (500 SKUs)</button>
+          <button type="button" id="btn-ir-gestao-inv" class="btn btn-sm btn-primary">➕ Novo / Ciclos</button>
+        </div>
       </div>
 
       <div id="aviso-persistencia" class="muted" role="status" style="display:none; font-size:13px; padding:10px 14px; margin-bottom:18px; border:1px solid var(--bd); border-left:3px solid var(--warn); background:#0d0d0d;">
         ⚠️ Armazenamento local não marcado como persistente pelo navegador. Exporte backups (.json) regularmente para evitar limpeza automática.
       </div>
 
-      <div id="ativo-card" class="card"></div>
-
-      <div class="card">
-        <h2>Novo inventário</h2>
-        <form id="form-novo" class="form-row">
-          <label>Nome
-            <input id="inv-nome" type="text" required maxlength="80" placeholder="Ex.: Inventário geral">
+      <!-- Barra de Filtros Executivos -->
+      <div id="dash-filtros-card" class="card dash-filtros-card" style="display:none;">
+        <div class="dash-filtros-grid">
+          <label class="dash-filtro-item dash-filtro-inv">
+            <span>Inventário</span>
+            <select id="dash-filtro-inv"></select>
           </label>
-          <label>Data
-            <input id="inv-data" type="date" required>
+          <label class="dash-filtro-item">
+            <span>Período (De)</span>
+            <input type="date" id="dash-filtro-de">
           </label>
-          <button type="submit" class="btn btn-primary">Criar inventário</button>
-        </form>
+          <label class="dash-filtro-item">
+            <span>Período (Até)</span>
+            <input type="date" id="dash-filtro-ate">
+          </label>
+          <label class="dash-filtro-item">
+            <span>Categoria</span>
+            <select id="dash-filtro-categoria">
+              <option value="TODAS">Todas as categorias</option>
+            </select>
+          </label>
+          <label class="dash-filtro-item">
+            <span>Status dos Produtos</span>
+            <select id="dash-filtro-status">
+              <option value="TODOS">Todos os status</option>
+              <option value="DIVERGENTES">Apenas divergentes</option>
+              <option value="OK">Corretos (OK)</option>
+              <option value="FALTA">Faltas parciais</option>
+              <option value="NAO_CONTADO">Não contados (Zero)</option>
+              <option value="SOBRA">Sobras cadastradas</option>
+              <option value="NAO_CADASTRADO">Não cadastrados (Avulsos)</option>
+            </select>
+          </label>
+        </div>
+        <div class="dash-filtros-rodape">
+          <span id="dash-contexto-info" class="muted">Carregando indicadores...</span>
+          <button type="button" id="btn-dash-limpar" class="btn btn-sm" style="display:none;">✕ Limpar filtros</button>
+        </div>
       </div>
 
-      <div class="card">
-        <h2>Inventários</h2>
-        <div id="lista-inv"></div>
+      <!-- Estado Vazio Informativo do Dashboard -->
+      <div id="dash-estado-vazio" class="card dash-empty-state" style="display:none;"></div>
+
+      <!-- Conteúdo Principal do Dashboard Executivo (KPIs + Gráficos) -->
+      <div id="dash-conteudo" style="display:none;">
+        <!-- 7 Indicadores Principais (KPIs) -->
+        <div class="dash-kpi-grid" id="dash-kpi-grid">
+          <div class="dash-kpi-card kpi-destaque" id="kpi-card-fisica">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Acuracidade Física</span>
+              <span class="dash-kpi-tag" id="kpi-tag-fisica">SKU</span>
+            </div>
+            <div class="dash-kpi-valor" id="kpi-val-fisica">0,0%</div>
+            <div class="dash-kpi-barra"><div class="dash-kpi-barra-fill" id="kpi-bar-fisica" style="width:0%"></div></div>
+            <div class="dash-kpi-sub" id="kpi-sub-fisica">0 de 0 SKUs exatos</div>
+          </div>
+
+          <div class="dash-kpi-card kpi-destaque" id="kpi-card-financeira">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Acuracidade Financeira</span>
+              <span class="dash-kpi-tag" id="kpi-tag-financeira">R$</span>
+            </div>
+            <div class="dash-kpi-valor" id="kpi-val-financeira">0,0%</div>
+            <div class="dash-kpi-barra"><div class="dash-kpi-barra-fill" id="kpi-bar-financeira" style="width:0%"></div></div>
+            <div class="dash-kpi-sub" id="kpi-sub-financeira">Aderência sobre patrimônio</div>
+          </div>
+
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Estoque Inventariado</span>
+              <span class="dash-kpi-tag">PATRIMÔNIO</span>
+            </div>
+            <div class="dash-kpi-valor dash-kpi-valor-moeda" id="kpi-val-estoque">R$ 0,00</div>
+            <div class="dash-kpi-sub" id="kpi-sub-estoque">0 unidades no cadastro</div>
+          </div>
+
+          <div class="dash-kpi-card" id="kpi-card-divergencia-val">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Divergência Absoluta</span>
+              <span class="dash-kpi-tag">IMPACTO |R$|</span>
+            </div>
+            <div class="dash-kpi-valor dash-kpi-valor-moeda" id="kpi-val-divergencia">R$ 0,00</div>
+            <div class="dash-kpi-sub" id="kpi-sub-divergencia">Saldo líquido: R$ 0,00</div>
+          </div>
+
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">SKUs Inventariados</span>
+              <span class="dash-kpi-tag">COBERTURA</span>
+            </div>
+            <div class="dash-kpi-valor" id="kpi-val-skus">0 / 0</div>
+            <div class="dash-kpi-sub" id="kpi-sub-skus">0 unidades contadas</div>
+          </div>
+
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Itens com Divergência</span>
+              <span class="dash-kpi-tag">AUDITORIA</span>
+            </div>
+            <div class="dash-kpi-valor" id="kpi-val-itens-div">0</div>
+            <div class="dash-kpi-sub" id="kpi-sub-itens-div">0 faltas · 0 sobras</div>
+          </div>
+
+          <div class="dash-kpi-card dash-kpi-span2" id="kpi-card-progresso">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Progresso do Inventário</span>
+              <span class="dash-kpi-tag" id="kpi-tag-progresso">EXECUÇÃO</span>
+            </div>
+            <div class="dash-progresso-linha">
+              <div class="dash-kpi-valor" id="kpi-val-progresso">0,0%</div>
+              <div class="dash-kpi-sub" id="kpi-sub-progresso" style="margin:0;">0 de 0 SKUs lidos</div>
+            </div>
+            <div class="dash-kpi-barra dash-kpi-barra-grande">
+              <div class="dash-kpi-barra-fill" id="kpi-bar-progresso" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5 Gráficos Gerenciais -->
+        <div class="dash-charts-grid">
+          <div class="card dash-chart-card">
+            <div class="dash-chart-header">
+              <h2>Distribuição de Itens</h2>
+              <span class="muted dash-chart-sub">Corretos, faltantes e excedentes</span>
+            </div>
+            <div id="chart-distribuicao" class="dash-chart-body"></div>
+          </div>
+
+          <div class="card dash-chart-card">
+            <div class="dash-chart-header">
+              <h2>Impacto Financeiro: Faltas vs. Sobras</h2>
+              <span class="muted dash-chart-sub">Comparativo patrimonial em R$ e saldo líquido</span>
+            </div>
+            <div id="chart-faltas-sobras" class="dash-chart-body"></div>
+          </div>
+
+          <div class="card dash-chart-card">
+            <div class="dash-chart-header">
+              <h2>Curva ABC das Divergências</h2>
+              <span class="muted dash-chart-sub">Concentração financeira (80% / 15% / 5%)</span>
+            </div>
+            <div id="chart-curva-abc" class="dash-chart-body"></div>
+          </div>
+
+          <div class="card dash-chart-card">
+            <div class="dash-chart-header">
+              <h2>Top 10 Maior Impacto Financeiro</h2>
+              <span class="muted dash-chart-sub">Produtos críticos por |Dif R$|</span>
+            </div>
+            <div id="chart-top10" class="dash-chart-body"></div>
+          </div>
+
+          <div class="card dash-chart-card dash-chart-wide" id="card-chart-categorias">
+            <div class="dash-chart-header">
+              <h2>Divergências por Categoria</h2>
+              <span class="muted dash-chart-sub">Impacto absoluto (R$) e distribuição de SKUs divergentes por departamento</span>
+            </div>
+            <div id="chart-categorias" class="dash-chart-body"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Seção Operacional: Inventário em Foco, Criação e Lista de Ciclos -->
+      <div id="secao-gestao-ciclos" class="dash-gestao-section">
+        <div class="dash-secao-divisor">
+          <span>Gestão Operacional de Ciclos de Inventário</span>
+        </div>
+
+        <div class="dash-gestao-grid">
+          <div id="ativo-card" class="card" style="margin-bottom:0;"></div>
+
+          <div class="card" style="margin-bottom:0;">
+            <h2>Novo inventário</h2>
+            <form id="form-novo" class="form-row">
+              <label>Nome
+                <input id="inv-nome" type="text" required maxlength="80" placeholder="Ex.: Inventário geral">
+              </label>
+              <label>Data
+                <input id="inv-data" type="date" required>
+              </label>
+              <button type="submit" class="btn btn-primary" style="width:100%;">Criar inventário</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:20px;">
+          <h2>Histórico de Inventários</h2>
+          <div id="lista-inv"></div>
+        </div>
       </div>
     </section>
 
@@ -217,15 +397,69 @@
           </div>
         </div>
 
+        <!-- Painel WMS de Endereço Atual de Contagem e Navegação Sequencial -->
+        <div id="card-wms-contagem" class="card wms-contagem-card" style="display:none; padding: 16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div>
+              <strong>📍 Endereço Atual de Contagem</strong>
+              <span id="wms-resumo-escopo-contagem" class="muted" style="font-size:12px; margin-left:8px;"></span>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" id="btn-end-anterior" class="btn btn-sm" title="Endereço anterior">◀ Anterior</button>
+              <button type="button" id="btn-end-proximo" class="btn btn-sm" title="Próximo endereço">Próximo ▶</button>
+              <button type="button" id="btn-end-proximo-pendente" class="btn btn-sm" title="Saltar para o próximo endereço pendente">⏭️ Próx. Pendente</button>
+              <button type="button" id="btn-toggle-esperados-contagem" class="btn btn-sm">📋 Esperados no Endereço</button>
+              <button type="button" id="btn-concluir-endereco-atual" class="btn btn-sm btn-primary" style="display:none;">✅ Concluir Endereço</button>
+            </div>
+          </div>
+
+          <div style="margin-bottom:10px;">
+            <select id="select-endereco-contagem" style="width:100%; height:44px;"></select>
+          </div>
+
+          <div id="wms-detalhe-endereco-atual" class="wms-detalhe-box"></div>
+
+          <div id="wms-lista-esperados-contagem" style="display:none; margin-top:12px;">
+            <div class="tabela-container" style="max-height:220px; margin:0;">
+              <table class="tabela-dados">
+                <thead>
+                  <tr>
+                    <th>SKU / EAN</th>
+                    <th>Descrição Esperada</th>
+                    <th style="text-align:right">Esperado</th>
+                    <th style="text-align:right">Lido Aqui</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-esperados-contagem"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
         <!-- Painel de Operação (Operador, Local, Multiplicador) -->
         <div class="card" style="padding: 18px;">
+          <div id="aviso-sem-operadores-contagem" class="op-aviso-box" style="display:none; margin-bottom:14px;">
+            <span>⚠️ <strong>Controle de operadores ativo:</strong> Cadastre ao menos um operador ativo para iniciar as leituras.</span>
+            <button type="button" id="btn-aviso-cadastrar-op" class="btn btn-sm btn-primary">➕ Cadastrar Operador</button>
+          </div>
+
           <div class="painel-operacao">
-            <label>Operador
-              <input type="text" id="campo-operador" placeholder="Nome ou matrícula" maxlength="40">
-            </label>
+            <div>
+              <label for="select-operador-contagem" style="margin-bottom:6px;">Operador Responsável *</label>
+              <div style="display:flex; gap:8px;">
+                <select id="select-operador-contagem" style="flex:1;"></select>
+                <button type="button" id="btn-novo-operador-contagem" class="btn btn-sm" title="Cadastrar novo operador rapidamente" style="height:52px; padding:0 14px;">➕</button>
+              </div>
+              <div id="wrap-operador-livre" style="display:none; margin-top:8px;">
+                <input type="text" id="campo-operador" placeholder="Identificação livre (opcional)" maxlength="40" style="width:100%;">
+              </div>
+            </div>
             <label>Local / Corredor
               <input type="text" id="campo-local" placeholder="Ex.: A-01, Gôndola 3" maxlength="40">
             </label>
+          </div>
+          <div class="muted" style="font-size:12px; margin: -6px 0 14px;">
+            ℹ️ Registro de responsabilidade operacional (identificação declarada para rastreabilidade, não autenticação por senha).
           </div>
 
           <!-- Multiplicador / Quantidade -->
@@ -275,6 +509,9 @@
             </div>
           </div>
         </div>
+
+        <!-- Alerta Posicional de Produto Encontrado em Local Diferente do Cadastrado -->
+        <div id="alerta-posicao-contagem" class="wms-alerta-posicao" style="display:none;"></div>
 
         <!-- Alerta de Item Não Cadastrado -->
         <div id="alerta-nao-cadastrado" class="alerta-inexistente" style="display:none;">
@@ -386,6 +623,566 @@
       </div>
     </div>
 
+    <!-- Modal Rápido para Cadastro de Operador (na Contagem) -->
+    <div id="modal-rapido-operador" class="modal-overlay">
+      <div class="modal-box">
+        <div class="modal-header">Cadastrar Operador de Contagem</div>
+        <form id="form-rapido-operador">
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <label>Código / Matrícula *
+              <input type="text" id="rapido-op-codigo" required maxlength="24" placeholder="Ex.: OP01 ou MAT-105">
+            </label>
+            <label>Nome do Operador *
+              <input type="text" id="rapido-op-nome" required maxlength="60" placeholder="Ex.: João Silva">
+            </label>
+            <p class="muted" style="font-size:12px; margin:0;">
+              ℹ️ Esta identificação destina-se à rastreabilidade das contagens e não representa autenticação segura por senha.
+            </p>
+            <p id="rapido-op-erro" style="display:none; color: var(--err); margin:0;"></p>
+            <div class="acoes" style="margin-top: 10px;">
+              <button type="submit" class="btn btn-primary">Cadastrar e Selecionar</button>
+              <button type="button" id="btn-fechar-rapido-operador" class="btn">Cancelar</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <section id="tela-enderecos" class="tela">
+      <div class="topo-acoes">
+        <div>
+          <h1 style="margin-bottom:4px; border-bottom:0; padding-bottom:0;">Endereçamento Físico de Estoque</h1>
+          <div class="muted" style="font-size:13px;">Estrutura configurável de CD/almoxarifado, múltiplos endereços por SKU, inventário por localização e auditoria posicional</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="btn-baixar-modelo-enderecos" class="btn btn-sm">📥 Modelo Excel</button>
+          <button type="button" id="btn-importar-enderecos-xlsx" class="btn btn-sm btn-primary">📤 Importar Endereços / Vínculos (.xlsx/.csv)</button>
+          <input type="file" id="input-arquivo-enderecos" accept=".xlsx,.xls,.csv" style="display:none">
+        </div>
+      </div>
+
+      <div id="end-banner-inv-ativo" class="card" style="padding:12px 16px; font-size:13px; border-left:4px solid #ffffff;"></div>
+
+      <!-- Sub-abas de Endereçamento -->
+      <div class="op-tabs">
+        <button type="button" class="op-tab-btn end-tab-btn ativo" data-end-tab="estrutura">🏗️ Estrutura e Endereços</button>
+        <button type="button" class="op-tab-btn end-tab-btn" data-end-tab="vinculos">🔗 Vinculação de Produtos</button>
+        <button type="button" class="op-tab-btn end-tab-btn" data-end-tab="inventario">🎯 Inventário por Endereço</button>
+        <button type="button" class="op-tab-btn end-tab-btn" data-end-tab="indicadores">📊 Indicadores e Divergências</button>
+      </div>
+
+      <!-- Sub-aba 1: Estrutura Configurável e Cadastro de Endereços -->
+      <div id="end-painel-estrutura" class="end-painel ativo">
+        <div class="card">
+          <h2>Níveis Utilizados no Armazém (Configurável)</h2>
+          <p class="muted" style="font-size:12px; margin-top:-6px;">
+            Ative apenas os níveis adotados na sua operação (nenhum nível é obrigatório individualmente; basta preencher ao menos um nível ao criar o endereço):
+          </p>
+          <form id="form-cfg-niveis-end" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div id="cfg-niveis-checks" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+            <label style="display:flex; align-items:center; gap:8px; font-size:13px;">
+              <span>Separador:</span>
+              <select id="cfg-niveis-separador" style="width:90px; height:38px;">
+                <option value="-">- (Hífen)</option>
+                <option value=".">. (Ponto)</option>
+                <option value="/">/ (Barra)</option>
+                <option value="_">_ (Sublinhado)</option>
+              </select>
+            </label>
+          </form>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+            <h2 id="end-form-titulo" style="margin:0;">Cadastrar Novo Endereço Físico</h2>
+            <div style="font-size:13px;">
+              Código gerado: <code id="end-preview-codigo" style="font-size:15px; font-weight:700; color:#fff;">-</code>
+            </div>
+          </div>
+          <form id="form-endereco">
+            <div id="grid-campos-nivel-end" class="form-row" style="margin-bottom:12px;"></div>
+            <div class="form-row">
+              <label style="flex: 0 1 220px;">Código Customizado (opcional)
+                <input type="text" id="end-codigo-manual" maxlength="64" placeholder="Automático pelos níveis">
+              </label>
+              <label style="flex: 1 1 260px;">Descrição / Tipo de Posição (opcional)
+                <input type="text" id="end-descricao" maxlength="100" placeholder="Ex.: Picking, Pulmão, Blocado, Câmara Fria">
+              </label>
+              <label style="flex: 0 1 150px;">Situação
+                <select id="end-status">
+                  <option value="ativo">Ativo</option>
+                  <option value="inativo">Inativo</option>
+                </select>
+              </label>
+              <div style="display:flex; gap:8px;">
+                <button type="submit" id="btn-end-salvar" class="btn btn-primary">Salvar Endereço</button>
+                <button type="button" id="btn-end-cancelar" class="btn" style="display:none;">Cancelar</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div>
+              <h2 style="margin:0;">Mapa de Endereços Cadastrados</h2>
+              <span id="end-contador-cadastro" class="muted" style="font-size:12px;">0 endereços</span>
+            </div>
+            <input type="text" id="end-busca-lista" placeholder="🔍 Consultar código, rua, setor, descrição..." style="min-width:260px; height:40px;">
+          </div>
+
+          <div class="dash-filtros-grid" style="margin-bottom:12px;">
+            <label class="dash-filtro-item"><span>Depósito</span><select id="end-filtro-dep"></select></label>
+            <label class="dash-filtro-item"><span>Setor</span><select id="end-filtro-setor"></select></label>
+            <label class="dash-filtro-item"><span>Rua</span><select id="end-filtro-rua"></select></label>
+            <label class="dash-filtro-item"><span>Corredor</span><select id="end-filtro-corredor"></select></label>
+            <label class="dash-filtro-item">
+              <span>Situação</span>
+              <select id="end-filtro-status">
+                <option value="TODOS">Todos</option>
+                <option value="ativo">Ativos</option>
+                <option value="inativo">Inativos</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="tabela-container" style="max-height:460px;">
+            <table class="tabela-dados">
+              <thead>
+                <tr>
+                  <th>Código Endereço</th>
+                  <th>Níveis / Descrição</th>
+                  <th style="text-align:right">SKUs Vinculados</th>
+                  <th style="text-align:center">Situação</th>
+                  <th style="text-align:center">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-enderecos"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-aba 2: Vinculação de Produtos (N:N sem alterar dados originais) -->
+      <div id="end-painel-vinculos" class="end-painel">
+        <div class="card">
+          <h2>Associar Produto a Endereço Físico</h2>
+          <p class="muted" style="font-size:12px; margin-top:-6px;">
+            Um mesmo SKU pode ser vinculado a múltiplos endereços (ex.: Picking e Pulmão). A vinculação preserva 100% dos dados originais do cadastro de produtos.
+          </p>
+          <form id="form-vinculo-endereco" class="form-row">
+            <label style="flex: 1.4 1 280px;">Produto do Inventário *
+              <select id="vinc-select-produto"></select>
+            </label>
+            <label style="flex: 0.8 1 180px;">ou EAN direto
+              <input type="text" id="vinc-ean-direto" placeholder="Ler/digitar EAN">
+            </label>
+            <label style="flex: 1.2 1 240px;">Endereço Físico *
+              <select id="vinc-select-endereco" required></select>
+            </label>
+            <label style="flex: 0.6 1 150px;">Qtd Esperada no Local
+              <input type="number" id="vinc-qtd-esperada" min="0" step="1" placeholder="Opcional">
+            </label>
+            <div>
+              <button type="submit" class="btn btn-primary">🔗 Vincular</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <h2 style="margin:0;">Consulta de Localizações de Produtos</h2>
+              <span id="vinc-badge-sem-loc" class="badge-status FALTA">0 sem localização</span>
+              <span id="vinc-badge-multi" class="badge-status SOBRA">0 em múltiplos endereços</span>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <select id="vinc-filtro-modo" style="height:40px;">
+                <option value="TODOS">Exibir: Todos os vínculos</option>
+                <option value="MULTIPLOS">SKUs com múltiplos endereços (2+)</option>
+                <option value="SEM_LOCALIZACAO">⚠️ Produtos sem localização cadastrada</option>
+              </select>
+              <input type="text" id="vinc-busca-sku" placeholder="🔍 Filtrar SKU, EAN, endereço..." style="min-width:230px; height:40px;">
+            </div>
+          </div>
+
+          <div class="tabela-container" style="max-height:480px;">
+            <table class="tabela-dados">
+              <thead>
+                <tr>
+                  <th>Produto (SKU / EAN)</th>
+                  <th>Endereço Físico</th>
+                  <th style="text-align:right">Estoque Total SKU</th>
+                  <th style="text-align:right">Qtd Esperada no Local</th>
+                  <th style="text-align:center">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-vinculos-endereco"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-aba 3: Planejamento e Execução de Inventário por Endereço -->
+      <div id="end-painel-inventario" class="end-painel">
+        <div class="card">
+          <h2>Planejar Escopo Completo ou Parcial por Localização</h2>
+          <div class="radio-group" style="margin-bottom:14px;">
+            <label class="radio-item">
+              <input type="radio" name="esc-modo-inv" value="completo" checked>
+              <span><strong>Inventário Completo por Endereços:</strong> abrange todos os endereços ativos cadastrados</span>
+            </label>
+            <label class="radio-item">
+              <input type="radio" name="esc-modo-inv" value="parcial">
+              <span><strong>Inventário Parcial (Rotativo / Cíclico):</strong> selecionar Depósito, Setor, Rua ou Corredor específico</span>
+            </label>
+          </div>
+
+          <div id="esc-filtros-parcial-box" class="dash-filtros-grid filtros-grid-4" style="display:none; margin-bottom:12px;">
+            <label class="dash-filtro-item"><span>Depósito</span><select id="esc-filtro-dep"></select></label>
+            <label class="dash-filtro-item"><span>Setor</span><select id="esc-filtro-setor"></select></label>
+            <label class="dash-filtro-item"><span>Rua</span><select id="esc-filtro-rua"></select></label>
+            <label class="dash-filtro-item"><span>Corredor</span><select id="esc-filtro-corredor"></select></label>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:10px 14px; background:#111; border:1px solid var(--bd); margin-bottom:16px;">
+            <strong id="esc-previa-contagem">0 endereços selecionados</strong>
+            <button type="button" id="btn-aplicar-escopo-ativo" class="btn btn-sm">📌 Aplicar este escopo ao inventário aberto atual</button>
+          </div>
+
+          <form id="form-criar-inv-endereco" class="form-row">
+            <label style="flex: 1.2 1 240px;">Criar Novo Inventário com este Escopo *
+              <input type="text" id="esc-novo-inv-nome" required maxlength="80" placeholder="Ex.: Cíclico Rua 01 — Mercearia">
+            </label>
+            <label style="flex: 0.6 1 150px;">Data *
+              <input type="date" id="esc-novo-inv-data" required>
+            </label>
+            <label style="flex: 1.2 1 260px;">Catálogo Base e Vínculos
+              <select id="esc-select-inv-base"></select>
+            </label>
+            <div>
+              <button type="submit" class="btn btn-primary">➕ Criar Inventário por Endereço</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Rota Sequencial de Endereços do Inventário Atual</h2>
+          <p class="muted" style="font-size:12px; margin-top:-6px;">
+            Conclua endereços individualmente conforme avança pelos corredores sem precisar encerrar todo o inventário:
+          </p>
+          <div class="tabela-container" style="max-height:480px;">
+            <table class="tabela-dados">
+              <thead>
+                <tr>
+                  <th>Endereço</th>
+                  <th style="text-align:center">Status</th>
+                  <th style="text-align:right">Progresso Esperados</th>
+                  <th style="text-align:right">Unidades Lidas</th>
+                  <th style="text-align:right">Não Previstos</th>
+                  <th style="text-align:center">Operação</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-escopo-operacional"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-aba 4: Indicadores e Ranking de Endereços -->
+      <div id="end-painel-indicadores" class="end-painel">
+        <div class="comp-kpi-grid">
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Endereços Inventariados</span>
+              <span class="dash-kpi-tag">COBERTURA</span>
+            </div>
+            <div class="dash-kpi-valor" id="end-kpi-pct">0,0%</div>
+            <div class="dash-kpi-sub" id="end-kpi-pct-sub">0 de 0 endereços</div>
+          </div>
+
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Endereços c/ Divergência</span>
+              <span class="dash-kpi-tag">AUDITORIA</span>
+            </div>
+            <div class="dash-kpi-valor" id="end-kpi-div" style="color:var(--err);">0</div>
+            <div class="dash-kpi-sub" id="end-kpi-div-sub">0 c/ itens não previstos</div>
+          </div>
+
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Produtos s/ Localização</span>
+              <span class="dash-kpi-tag">CADASTRO</span>
+            </div>
+            <div class="dash-kpi-valor" id="end-kpi-semloc" style="color:var(--warn);">0</div>
+            <div class="dash-kpi-sub" id="end-kpi-semloc-sub">0 em múltiplos endereços</div>
+          </div>
+
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Endereços Incorretos</span>
+              <span class="dash-kpi-tag">POSIÇÃO</span>
+            </div>
+            <div class="dash-kpi-valor" id="end-kpi-incorretos" style="color:var(--err);">0</div>
+            <div class="dash-kpi-sub" id="end-kpi-incorretos-sub">0 movimentações entre posições</div>
+          </div>
+
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Impacto nos Endereços</span>
+              <span class="dash-kpi-tag">|R$|</span>
+            </div>
+            <div class="dash-kpi-valor dash-kpi-valor-moeda" id="end-kpi-impacto">R$ 0,00</div>
+            <div class="dash-kpi-sub">Soma absoluta por endereço</div>
+          </div>
+        </div>
+
+        <div class="card dash-chart-card" style="margin-bottom:20px;">
+          <div class="dash-chart-header">
+            <h2>Ranking de Endereços com Maior Impacto Financeiro</h2>
+            <span class="muted dash-chart-sub">Top 10 localizações críticas por divergência patrimonial absoluta (|R$|)</span>
+          </div>
+          <div id="end-chart-ranking-impacto" class="dash-chart-body"></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <h2 style="margin:0;">Detalhamento de Divergências Posicionais e Movimentações</h2>
+            <select id="end-aud-filtro" style="height:40px; min-width:300px;">
+              <option value="DIVERGENTES">Endereços com divergências</option>
+              <option value="INCORRETOS">Produtos em endereços incorretos / movimentados</option>
+              <option value="NAO_PREVISTOS">Endereços com produtos não previstos</option>
+              <option value="SEM_LOCALIZACAO">Produtos sem localização cadastrada</option>
+              <option value="TODOS">Todos os endereços avaliados</option>
+            </select>
+          </div>
+          <div class="tabela-container" style="max-height:460px;">
+            <table class="tabela-dados">
+              <thead id="thead-end-auditoria"></thead>
+              <tbody id="tbody-end-auditoria"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tela-operadores" class="tela">
+      <div class="topo-acoes">
+        <div>
+          <h1 style="margin-bottom:4px; border-bottom:0; padding-bottom:0;">Operadores e Rastreabilidade</h1>
+          <div class="muted" style="font-size:13px;">Cadastro de equipe, desempenho gerencial por operador e trilha de auditoria das contagens</div>
+        </div>
+      </div>
+
+      <!-- Aviso de Identificação vs Autenticação + Controle de Obrigatoriedade -->
+      <div class="card op-controle-bar">
+        <div>
+          <strong>🛡️ Controle de Identificação nas Contagens</strong>
+          <div class="muted" style="font-size:12px; margin-top:4px;">
+            A identificação registra o operador declarado em cada leitura, recontagem ou ajuste para rastreabilidade operacional (não constitui autenticação segura por credenciais/senha).
+          </div>
+        </div>
+        <label class="op-switch-label">
+          <input type="checkbox" id="chk-exigir-operador" checked>
+          <span>Exigir operador ativo nas contagens</span>
+        </label>
+      </div>
+
+      <!-- Sub-abas da tela de Operadores -->
+      <div class="op-tabs">
+        <button type="button" class="op-tab-btn ativo" data-op-tab="cadastro">👤 Cadastro de Operadores</button>
+        <button type="button" class="op-tab-btn" data-op-tab="gerencial">📊 Análise Gerencial</button>
+        <button type="button" class="op-tab-btn" data-op-tab="historico">🕵️ Histórico e Rastreabilidade</button>
+      </div>
+
+      <!-- Sub-aba 1: Cadastro de Operadores -->
+      <div id="op-painel-cadastro" class="op-painel ativo">
+        <div class="card">
+          <h2 id="op-form-titulo">Novo Operador</h2>
+          <form id="form-operador" class="form-row">
+            <label style="flex: 0 1 200px;">Código / Identificação *
+              <input type="text" id="op-codigo" required maxlength="24" placeholder="Ex.: OP01, MAT-204">
+            </label>
+            <label style="flex: 1 1 280px;">Nome do Operador *
+              <input type="text" id="op-nome" required maxlength="60" placeholder="Ex.: Maria Oliveira">
+            </label>
+            <label style="flex: 0 1 170px;">Situação
+              <select id="op-status">
+                <option value="ativo">Ativo</option>
+                <option value="inativo">Inativo</option>
+              </select>
+            </label>
+            <div style="display:flex; gap:8px;">
+              <button type="submit" id="btn-op-salvar" class="btn btn-primary">Cadastrar Operador</button>
+              <button type="button" id="btn-op-cancelar" class="btn" style="display:none;">Cancelar</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+            <div>
+              <h2 style="margin:0;">Operadores Cadastrados</h2>
+              <span id="op-contador-cadastro" class="muted" style="font-size:12px;">0 operadores</span>
+            </div>
+            <input type="text" id="op-busca-cadastro" placeholder="🔍 Consultar por código ou nome..." style="min-width:260px; height:42px;">
+          </div>
+          <p class="muted" style="font-size:12px; margin:0 0 10px;">
+            Desativar um operador impede novos lançamentos em seu nome, preservando integralmente todas as contagens históricas já realizadas.
+          </p>
+          <div class="tabela-container">
+            <table class="tabela-dados">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Nome do Operador</th>
+                  <th style="text-align:center">Situação</th>
+                  <th>Cadastro</th>
+                  <th style="text-align:center">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-operadores"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-aba 2: Análise Gerencial por Operador -->
+      <div id="op-painel-gerencial" class="op-painel">
+        <div class="card dash-filtros-card">
+          <div class="dash-filtros-grid filtros-grid-4">
+            <label class="dash-filtro-item">
+              <span>Inventário</span>
+              <select id="ger-filtro-inv"></select>
+            </label>
+            <label class="dash-filtro-item">
+              <span>Operador</span>
+              <select id="ger-filtro-op">
+                <option value="TODOS">Todos os operadores</option>
+              </select>
+            </label>
+            <label class="dash-filtro-item">
+              <span>Período (De)</span>
+              <input type="date" id="ger-filtro-de">
+            </label>
+            <label class="dash-filtro-item">
+              <span>Período (Até)</span>
+              <input type="date" id="ger-filtro-ate">
+            </label>
+          </div>
+        </div>
+
+        <div class="resumo-cards" style="margin-top:0;">
+          <div class="card-resumo">
+            <b id="ger-card-ops">0</b>
+            <span>Operadores atuantes no período</span>
+          </div>
+          <div class="card-resumo valido">
+            <b id="ger-card-un">0</b>
+            <span>Unidades contadas</span>
+          </div>
+          <div class="card-resumo">
+            <b id="ger-card-lanc" style="font-size:24px;">0</b>
+            <span>Lançamentos (e recontagens)</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Produtividade e Divergências Associadas por Operador</h2>
+          <p class="muted" style="font-size:12px; margin-top:-8px;">
+            Exibe a quantidade de SKUs e unidades contadas por cada operador e as divergências (SKUs e R$) dos itens em cuja contagem o operador atuou.
+          </p>
+          <div class="tabela-container">
+            <table class="tabela-dados">
+              <thead>
+                <tr>
+                  <th>Operador</th>
+                  <th style="text-align:center">Situação</th>
+                  <th style="text-align:right">SKUs Contados</th>
+                  <th style="text-align:right">Unidades</th>
+                  <th style="text-align:right">Lançamentos</th>
+                  <th style="text-align:right">Edições / Estornos</th>
+                  <th style="text-align:right">Divergências</th>
+                  <th style="text-align:right">Impacto Associado (|R$|)</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-gerencial-op"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-aba 3: Histórico e Rastreabilidade Completa -->
+      <div id="op-painel-historico" class="op-painel">
+        <div class="card dash-filtros-card">
+          <div class="dash-filtros-grid">
+            <label class="dash-filtro-item">
+              <span>Inventário</span>
+              <select id="hist-filtro-inv"></select>
+            </label>
+            <label class="dash-filtro-item">
+              <span>Operador</span>
+              <select id="hist-filtro-op">
+                <option value="TODOS">Todos os operadores</option>
+              </select>
+            </label>
+            <label class="dash-filtro-item">
+              <span>Tipo de Operação</span>
+              <select id="hist-filtro-tipo">
+                <option value="TODOS">Todas as operações</option>
+                <option value="CONTAGENS">Contagens iniciais / Avulsos</option>
+                <option value="RECONTAGEM">Recontagens</option>
+                <option value="EDICAO_QUANTIDADE">Alterações de quantidade</option>
+                <option value="ESTORNO_LEITURA">Estornos / Exclusões</option>
+              </select>
+            </label>
+            <label class="dash-filtro-item">
+              <span>Período (De)</span>
+              <input type="date" id="hist-filtro-de">
+            </label>
+            <label class="dash-filtro-item">
+              <span>Período (Até)</span>
+              <input type="date" id="hist-filtro-ate">
+            </label>
+          </div>
+          <div style="margin-top:12px;">
+            <input type="text" id="hist-filtro-produto" placeholder="🔍 Consultar quem contou determinado produto (EAN, código SKU, descrição ou local)..." style="width:100%; height:42px;">
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h2 style="margin:0;">Trilha de Auditoria de Contagens</h2>
+            <span id="hist-info-registros" class="muted" style="font-size:12px;">0 eventos</span>
+          </div>
+          <div class="tabela-container" style="max-height:500px;">
+            <table class="tabela-dados">
+              <thead>
+                <tr>
+                  <th>Data / Hora</th>
+                  <th>Inventário</th>
+                  <th>Operador</th>
+                  <th style="text-align:center">Operação</th>
+                  <th>Produto (EAN / SKU)</th>
+                  <th style="text-align:right">Lançamento</th>
+                  <th style="text-align:right">Saldo SKU (Antes → Novo)</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-historico-op"></tbody>
+            </table>
+          </div>
+          <div class="paginacao">
+            <div>
+              <button type="button" id="btn-hist-ant" class="btn btn-sm">◀ Anterior</button>
+              <button type="button" id="btn-hist-prox" class="btn btn-sm">Próxima ▶</button>
+            </div>
+            <div id="hist-pag-info" class="muted">Página 1 de 1</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="tela-divergencias" class="tela">
       <div class="topo-acoes">
         <h1>Análise de Divergências</h1>
@@ -490,10 +1287,11 @@
                   <th class="th-ordenavel" data-ordem="difPct" style="text-align:right">Dif (%)</th>
                   <th class="th-ordenavel" data-ordem="status" style="text-align:center">Status</th>
                   <th class="th-ordenavel" data-ordem="curvaAbc" style="text-align:center">ABC</th>
+                  <th style="text-align:center">Audit.</th>
                 </tr>
               </thead>
               <tbody id="tbody-divergencias">
-                <tr><td colspan="12" style="text-align:center;" class="muted">Carregando itens...</td></tr>
+                <tr><td colspan="13" style="text-align:center;" class="muted">Carregando itens...</td></tr>
               </tbody>
             </table>
           </div>
@@ -505,6 +1303,244 @@
               <button id="btn-pag-prox" class="btn btn-sm">Próxima ▶</button>
             </div>
             <div id="paginacao-info" class="muted">Página 1 de 1</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tela-comparativo" class="tela">
+      <div class="topo-acoes">
+        <div>
+          <h1 style="margin-bottom:4px; border-bottom:0; padding-bottom:0;">Histórico Comparativo de Inventários</h1>
+          <div class="muted" style="font-size:13px;">Evolução temporal da acuracidade, comparação entre ciclos finalizados e auditoria de produtos reincidentes</div>
+        </div>
+      </div>
+
+      <!-- Filtros Globais de Período e Categoria -->
+      <div class="card dash-filtros-card">
+        <div class="dash-filtros-grid filtros-grid-comp">
+          <label class="dash-filtro-item">
+            <span>Período (De)</span>
+            <input type="date" id="comp-filtro-de">
+          </label>
+          <label class="dash-filtro-item">
+            <span>Período (Até)</span>
+            <input type="date" id="comp-filtro-ate">
+          </label>
+          <label class="dash-filtro-item">
+            <span>Categoria</span>
+            <select id="comp-filtro-categoria">
+              <option value="TODAS">Todas as categorias</option>
+            </select>
+          </label>
+          <div>
+            <button type="button" id="btn-comp-limpar-filtros" class="btn btn-sm" style="display:none; height:42px;">✕ Limpar filtros</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1. Lista de Inventários Anteriores e Seleção para Comparação -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;">Inventários Registrados</h2>
+            <span id="comp-info-historico" class="muted" style="font-size:12px;">Carregando inventários...</span>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="btn-comp-sel-todos" class="btn btn-sm">☑ Selecionar finalizados</button>
+            <button type="button" id="btn-comp-limpar-sel" class="btn btn-sm">☐ Limpar seleção</button>
+          </div>
+        </div>
+        <p class="muted" style="font-size:12px; margin:0 0 10px;">
+          Apenas inventários efetivamente finalizados (encerrados) entram nas comparações e análises de evolução, preservando os preços e cadastros originais de cada época.
+        </p>
+        <div class="tabela-container" style="max-height: 290px;">
+          <table class="tabela-dados">
+            <thead>
+              <tr>
+                <th style="width:46px; text-align:center;">Comp.</th>
+                <th>Data</th>
+                <th>Descrição do Inventário</th>
+                <th style="text-align:center">Situação</th>
+                <th style="text-align:right">SKUs</th>
+                <th style="text-align:right">Acur. Física</th>
+                <th style="text-align:right">Acur. Financeira</th>
+                <th style="text-align:right">Divergências (|R$|)</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-comp-inventarios"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Alerta de Compatibilidade entre Bases de Produtos -->
+      <div id="comp-alerta-compatibilidade" style="display:none;"></div>
+
+      <!-- Estado quando há menos de 2 inventários finalizados selecionados -->
+      <div id="comp-estado-insuficiente" class="card dash-empty-state" style="display:none;"></div>
+
+      <!-- Conteúdo Analítico Comparativo (exibido apenas com 2+ inventários finalizados) -->
+      <div id="comp-conteudo-analitico" style="display:none;">
+        <!-- KPIs de Variação entre Extremos do Período -->
+        <div class="comp-kpi-grid">
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Evolução Física</span>
+              <span class="dash-kpi-tag">Δ SKU</span>
+            </div>
+            <div class="dash-kpi-valor" id="comp-kpi-fisica">0,0 p.p.</div>
+            <div class="dash-kpi-sub" id="comp-sub-fisica">-</div>
+          </div>
+
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Evolução Financeira</span>
+              <span class="dash-kpi-tag">Δ R$</span>
+            </div>
+            <div class="dash-kpi-valor" id="comp-kpi-financeira">0,0 p.p.</div>
+            <div class="dash-kpi-sub" id="comp-sub-financeira">-</div>
+          </div>
+
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Variação Divergências</span>
+              <span class="dash-kpi-tag">Δ |R$|</span>
+            </div>
+            <div class="dash-kpi-valor dash-kpi-valor-moeda" id="comp-kpi-divergencia">R$ 0,00</div>
+            <div class="dash-kpi-sub" id="comp-sub-divergencia">-</div>
+          </div>
+
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Desempenho de SKUs</span>
+              <span class="dash-kpi-tag">CICLOS</span>
+            </div>
+            <div class="dash-kpi-valor" id="comp-kpi-skus-evo" style="font-size:22px;">0 ↑ / 0 ↓</div>
+            <div class="dash-kpi-sub" id="comp-sub-skus-evo">0 novos · 0 removidos</div>
+          </div>
+
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-topo">
+              <span class="dash-kpi-label">Produtos Reincidentes</span>
+              <span class="dash-kpi-tag">RECORRÊNCIA</span>
+            </div>
+            <div class="dash-kpi-valor" id="comp-kpi-recorrentes" style="color:var(--err);">0</div>
+            <div class="dash-kpi-sub" id="comp-sub-recorrentes">SKUs divergentes em 2+ ciclos</div>
+          </div>
+        </div>
+
+        <!-- Gráficos de Evolução e Ranking -->
+        <div class="dash-charts-grid">
+          <div class="card dash-chart-card">
+            <div class="dash-chart-header">
+              <h2>Evolução da Acuracidade</h2>
+              <span class="muted dash-chart-sub">Acuracidade física e financeira ao longo dos ciclos</span>
+            </div>
+            <div id="comp-chart-acuracidade" class="dash-chart-body"></div>
+          </div>
+
+          <div class="card dash-chart-card">
+            <div class="dash-chart-header">
+              <h2>Evolução das Divergências Financeiras</h2>
+              <span class="muted dash-chart-sub">Faltas vs. sobras e impacto absoluto por inventário</span>
+            </div>
+            <div id="comp-chart-divergencias" class="dash-chart-body"></div>
+          </div>
+
+          <div class="card dash-chart-card">
+            <div class="dash-chart-header">
+              <h2>Comparação Visual entre Períodos</h2>
+              <span class="muted dash-chart-sub">Faltas, sobras e variação ciclo a ciclo</span>
+            </div>
+            <div class="tabela-container" style="margin:0; max-height:245px;">
+              <table class="tabela-dados">
+                <thead>
+                  <tr>
+                    <th>Inventário</th>
+                    <th style="text-align:right">SKUs</th>
+                    <th style="text-align:right">Física (Δ)</th>
+                    <th style="text-align:right">Financ.</th>
+                    <th style="text-align:right">Faltas</th>
+                    <th style="text-align:right">Sobras</th>
+                    <th style="text-align:right">Impacto |R$|</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-comp-ciclos"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card dash-chart-card">
+            <div class="dash-chart-header">
+              <h2>Ranking de Produtos Reincidentes</h2>
+              <span class="muted dash-chart-sub">Top 10 SKUs por frequência e impacto acumulado</span>
+            </div>
+            <div id="comp-chart-reincidentes" class="dash-chart-body"></div>
+          </div>
+        </div>
+
+        <!-- Tabelas Analíticas de Recorrência e Evolução de SKUs -->
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+            <div class="op-tabs" style="margin:0; border:0; padding:0;">
+              <button type="button" class="op-tab-btn comp-tab-btn ativo" data-comp-tab="recorrentes">🔁 Produtos com Divergências Recorrentes</button>
+              <button type="button" class="op-tab-btn comp-tab-btn" data-comp-tab="evolucao">📊 Evolução Individual de SKUs</button>
+            </div>
+            <input type="text" id="comp-busca-sku" placeholder="🔍 Filtrar SKU, EAN ou descrição..." style="min-width:260px; height:42px;">
+          </div>
+
+          <!-- Painel 1: Análise de Recorrência -->
+          <div id="comp-painel-recorrentes" class="comp-subpainel ativo">
+            <p class="muted" style="font-size:12px; margin:0 0 10px;">
+              Produtos que apresentaram divergência em 2 ou mais inventários finalizados selecionados:
+            </p>
+            <div class="tabela-container" style="max-height:460px;">
+              <table class="tabela-dados">
+                <thead>
+                  <tr>
+                    <th>SKU / Descrição</th>
+                    <th style="text-align:center">Inventários c/ Divergência</th>
+                    <th style="text-align:right">Faltas Acumuladas</th>
+                    <th style="text-align:right">Sobras Acumuladas</th>
+                    <th style="text-align:right">Impacto Financeiro Acumulado</th>
+                    <th>Última Ocorrência Registrada</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-comp-recorrentes"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Painel 2: Evolução de SKUs (Melhoraram, Pioraram, Repetidas, Novos, Removidos) -->
+          <div id="comp-painel-evolucao" class="comp-subpainel">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+              <span class="muted" style="font-size:12px;">Comparação direta entre o 1º e o último inventário finalizado da seleção:</span>
+              <select id="comp-filtro-evolucao-sku" style="height:40px; min-width:250px;">
+                <option value="TODOS">Exibir: Todos os SKUs</option>
+                <option value="MELHOROU">Melhoraram ↑ (reduziram ou zeraram erro)</option>
+                <option value="PIOROU">Pioraram ↓ (aumentaram erro ou passaram a divergir)</option>
+                <option value="REPETIDAS">Divergências repetidas (2+ ciclos)</option>
+                <option value="MANTEVE_DIVERGENCIA">Mantiveram mesma divergência</option>
+                <option value="NOVO_NO_CATALOGO">Produtos novos no catálogo</option>
+                <option value="REMOVIDO_DO_CATALOGO">Produtos removidos do catálogo</option>
+                <option value="ESTAVEL_OK">Estáveis OK</option>
+              </select>
+            </div>
+            <div class="tabela-container" style="max-height:460px;">
+              <table class="tabela-dados">
+                <thead>
+                  <tr>
+                    <th>SKU / Descrição</th>
+                    <th>Categoria</th>
+                    <th style="text-align:center">Evolução</th>
+                    <th style="text-align:right">1º Inventário</th>
+                    <th style="text-align:right">Último Inventário</th>
+                    <th style="text-align:center">Ciclos c/ Div.</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-comp-evolucao-skus"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -526,8 +1562,101 @@
           <p id="relatorios-resumo-inv" class="muted">Carregando dados do inventário...</p>
         </div>
 
+        <!-- NOVA CENTRAL DE RELATÓRIOS EXECUTIVOS E GERENCIAIS (DIRETORIA / COORDENAÇÃO) -->
+        <div class="card rel-gerencial-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div>
+              <h2 style="margin:0;">📑 Apresentação Gerencial e Relatório Executivo</h2>
+              <div class="muted" style="font-size:12px; margin-top:2px;">Documento corporativo formatado para A4 (PDF/Impressão) e Excel multi-abas com interpretação objetiva dos dados reais</div>
+            </div>
+            <button type="button" id="btn-rel-ger-limpar" class="btn btn-sm">✕ Limpar filtros</button>
+          </div>
+
+          <!-- Filtros e Identificação do Responsável -->
+          <div class="dash-filtros-grid filtros-grid-6" style="margin-bottom:14px;">
+            <label class="dash-filtro-item">
+              <span>Responsável / Apresentador</span>
+              <input type="text" id="rel-ger-responsavel" maxlength="60" placeholder="Auto: operadores atuantes">
+            </label>
+            <label class="dash-filtro-item">
+              <span>Período Leituras (De)</span>
+              <input type="date" id="rel-ger-de">
+            </label>
+            <label class="dash-filtro-item">
+              <span>Período Leituras (Até)</span>
+              <input type="date" id="rel-ger-ate">
+            </label>
+            <label class="dash-filtro-item">
+              <span>Categoria</span>
+              <select id="rel-ger-categoria">
+                <option value="TODAS">Todas as categorias</option>
+              </select>
+            </label>
+            <label class="dash-filtro-item">
+              <span>Status</span>
+              <select id="rel-ger-status">
+                <option value="TODOS">Todos os status</option>
+                <option value="DIVERGENTES">Apenas divergentes</option>
+                <option value="FALTA">Faltas parciais</option>
+                <option value="NAO_CONTADO">Não contados (Zero)</option>
+                <option value="SOBRA">Sobras cadastradas</option>
+                <option value="NAO_CADASTRADO">Não cadastrados (Avulsos)</option>
+                <option value="OK">Corretos (OK)</option>
+              </select>
+            </label>
+            <label class="dash-filtro-item">
+              <span>Curva ABC</span>
+              <select id="rel-ger-abc">
+                <option value="TODAS">Todas as classes</option>
+                <option value="A">Classe A</option>
+                <option value="B">Classe B</option>
+                <option value="C">Classe C</option>
+              </select>
+            </label>
+          </div>
+
+          <!-- Seletor de Seções do Relatório -->
+          <div style="margin-bottom:14px;">
+            <div class="muted" style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.8px; margin-bottom:8px;">
+              Seções a incluir no relatório:
+            </div>
+            <div class="rel-secoes-grid">
+              <label class="op-switch-label rel-secao-chip"><input type="checkbox" data-rel-secao="executivo" checked><span>Resumo Executivo e KPIs</span></label>
+              <label class="op-switch-label rel-secao-chip"><input type="checkbox" data-rel-secao="gerencial" checked><span>Análise Gerencial (Interpretação)</span></label>
+              <label class="op-switch-label rel-secao-chip"><input type="checkbox" data-rel-secao="graficos" checked><span>Gráficos Vetoriais (PDF)</span></label>
+              <label class="op-switch-label rel-secao-chip"><input type="checkbox" data-rel-secao="rankings" checked><span>Rankings e Curva ABC</span></label>
+              <label class="op-switch-label rel-secao-chip"><input type="checkbox" data-rel-secao="recorrentes" checked><span>Divergências Recorrentes</span></label>
+              <label class="op-switch-label rel-secao-chip"><input type="checkbox" data-rel-secao="semLocalizacao" checked><span>Sem Identificação / Localização</span></label>
+              <label class="op-switch-label rel-secao-chip"><input type="checkbox" data-rel-secao="enderecos" checked><span>Auditoria por Endereços</span></label>
+              <label class="op-switch-label rel-secao-chip"><input type="checkbox" data-rel-secao="tabelaDetalhada" checked><span>Base Detalhada (Analítico)</span></label>
+            </div>
+          </div>
+
+          <!-- Pré-visualização Executiva Sincronizada -->
+          <div id="rel-ger-previa-box" class="rel-previa-box" style="display:none;">
+            <div class="rel-prev-kpis">
+              <div><span class="muted">SKUs</span><strong id="rel-prev-skus">0</strong></div>
+              <div><span class="muted">Acur. Física</span><strong id="rel-prev-fisica">0,0%</strong></div>
+              <div><span class="muted">Acur. Financeira</span><strong id="rel-prev-financeira">0,0%</strong></div>
+              <div><span class="muted">Patrimônio</span><strong id="rel-prev-patrimonio">R$ 0,00</strong></div>
+              <div><span class="muted">Divergências |R$|</span><strong id="rel-prev-divergencia">R$ 0,00</strong></div>
+              <div><span class="muted">Faltas / Sobras</span><strong id="rel-prev-faltas-sobras">-</strong></div>
+            </div>
+            <div id="rel-prev-insights" class="rel-prev-insights"></div>
+          </div>
+
+          <!-- 4 Formatos Gerenciais de Exportação -->
+          <div class="acoes" style="margin-top: 14px;">
+            <button type="button" id="btn-rel-pdf-resumido" class="btn btn-primary">📄 PDF Executivo Resumido (Apresentação A4)</button>
+            <button type="button" id="btn-rel-pdf-analitico" class="btn">📚 PDF Analítico Completo (A4)</button>
+            <button type="button" id="btn-rel-xlsx-resumido" class="btn">📊 Excel Executivo Resumido (.xlsx)</button>
+            <button type="button" id="btn-rel-xlsx-analitico" class="btn">📈 Excel Analítico Completo (.xlsx)</button>
+          </div>
+        </div>
+
+        <!-- RELATÓRIOS RÁPIDOS / LEGADOS (PRESERVADOS INTEGRALMENTE) -->
         <div class="card">
-          <h2>Exportar Planilhas Excel (.xlsx)</h2>
+          <h2>Exportação Rápida de Planilhas Excel (.xlsx) — Relatórios Originais</h2>
           <p class="muted">Todos os arquivos preservam EAN e Código Interno como TEXTO (sem perda de zeros à esquerda) e incluem aba de Resumo Executivo:</p>
           <div class="acoes" style="margin-top: 14px;">
             <button type="button" class="btn btn-primary" data-relatorio="divergencias" data-formato="xlsx">📥 Divergências Gerais (.xlsx)</button>
@@ -539,8 +1668,8 @@
         </div>
 
         <div class="card">
-          <h2>Impressão / Salvar como PDF</h2>
-          <p class="muted">Gera documento formatado para impressão ou gravação em PDF pelo navegador:</p>
+          <h2>Impressão Rápida / Salvar como PDF — Relatórios Originais</h2>
+          <p class="muted">Gera documento simples formatado para impressão ou gravação em PDF pelo navegador:</p>
           <div class="acoes" style="margin-top: 14px;">
             <button type="button" class="btn" data-relatorio="divergencias" data-formato="print">🖨️ Imprimir Divergências (PDF)</button>
             <button type="button" class="btn" data-relatorio="abc" data-formato="print">🖨️ Imprimir Curva ABC (PDF)</button>
@@ -598,15 +1727,78 @@
     </div>
   </div>
 
+  <!-- Modal de Consulta de Rastreabilidade por Produto (Quem contou o SKU) -->
+  <div id="modal-historico-produto" class="modal-overlay">
+    <div class="modal-box" style="max-width: 760px;">
+      <div class="modal-header">Rastreabilidade do Produto</div>
+      <div id="hist-prod-titulo" style="font-weight:700; font-size:16px; color:#fff; margin-bottom:4px;">Produto</div>
+      <div id="hist-prod-meta" class="muted" style="font-size:12px; margin-bottom:12px;">EAN: -</div>
+
+      <div style="margin-bottom:12px;">
+        <div class="muted" style="font-size:11px; text-transform:uppercase; letter-spacing:1px; margin-bottom:6px;">Operadores nas leituras ativas:</div>
+        <div id="hist-prod-operadores"></div>
+      </div>
+
+      <div class="tabela-container" style="max-height: 300px;">
+        <table class="tabela-dados">
+          <thead>
+            <tr>
+              <th>Data / Hora</th>
+              <th>Operador</th>
+              <th style="text-align:center">Evento</th>
+              <th style="text-align:right">Lançamento</th>
+              <th style="text-align:right">Saldo SKU</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-hist-produto"></tbody>
+        </table>
+      </div>
+
+      <div class="acoes" style="margin-top: 16px; justify-content: flex-end;">
+        <button type="button" id="btn-fechar-historico-produto" class="btn btn-primary">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Lista de Produtos Esperados vs Contados em um Endereço -->
+  <div id="modal-esperados-endereco" class="modal-overlay">
+    <div class="modal-box" style="max-width: 760px;">
+      <div class="modal-header" id="esp-end-titulo">Endereço</div>
+      <div id="esp-end-meta" class="muted" style="font-size:12px; margin-bottom:12px;">-</div>
+      <div class="tabela-container" style="max-height: 360px;">
+        <table class="tabela-dados">
+          <thead>
+            <tr>
+              <th>Produto (SKU / EAN)</th>
+              <th style="text-align:right">Esperado</th>
+              <th style="text-align:right">Contado</th>
+              <th style="text-align:right">Dif.</th>
+              <th style="text-align:center">Situação</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-esp-endereco"></tbody>
+        </table>
+      </div>
+      <div class="acoes" style="margin-top: 16px; justify-content: flex-end;">
+        <button type="button" id="btn-fechar-modal-esperados-end" class="btn btn-primary">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status"></div>
 
   <!-- scripts clássicos (funcionam abrindo index.html direto, sem servidor) -->
   <script src="lib/xlsx.full.min.js"></script>
   <script src="js/db.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/operadores.js"></script>
+  <script src="js/enderecos.js"></script>
   <script src="js/importar.js"></script>
   <script src="js/contagem.js"></script>
   <script src="js/analise.js"></script>
+  <script src="js/comparativo.js"></script>
+  <script src="js/relatorios.js"></script>
+  <script src="js/dashboard.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

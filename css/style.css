@@ -249,7 +249,7 @@ body {
 .content {
   margin-left: var(--side-w);
   padding: 32px 36px;
-  max-width: 1200px;
+  max-width: 1380px;
 }
 
 .tela {
@@ -1177,5 +1177,811 @@ textarea:focus {
 
   .painel-operacao {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   DASHBOARD EXECUTIVO DE INVENTÁRIO (PADRÃO WMS / ERP)
+   ========================================================================== */
+.dash-topo {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--bd);
+  margin-bottom: 20px;
+}
+
+.dash-subtitulo {
+  font-size: 13px;
+  letter-spacing: 0.5px;
+}
+
+.dash-topo-acoes {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Barra de Filtros */
+.dash-filtros-card {
+  padding: 16px 18px;
+  margin-bottom: 20px;
+  background: #0f0f0f;
+  border-color: #2c2c2c;
+}
+
+.dash-filtros-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr 1.1fr 1.1fr;
+  gap: 12px;
+  align-items: end;
+}
+
+.dash-filtros-grid.filtros-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.dash-filtros-grid.filtros-grid-comp {
+  grid-template-columns: 1fr 1fr 1.4fr auto;
+}
+
+.dash-filtros-grid.filtros-grid-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.dash-filtro-item {
+  flex: none;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  color: #b5b5b5;
+}
+
+.dash-filtro-item select,
+.dash-filtro-item input[type=date] {
+  height: 42px;
+  font-size: 13px;
+  padding: 0 10px;
+  background: #090909;
+  border-color: #2f2f2f;
+}
+
+.dash-filtros-rodape {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #1e1e1e;
+  font-size: 12px;
+}
+
+/* Estado Vazio */
+.dash-empty-state {
+  text-align: center;
+  padding: 40px 24px;
+  background: linear-gradient(180deg, #121212 0%, #0c0c0c 100%);
+  border: 1px dashed #383838;
+}
+
+.dash-empty-ico {
+  font-size: 38px;
+  margin-bottom: 10px;
+}
+
+.dash-empty-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--txt-bright);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  margin-bottom: 8px;
+}
+
+.dash-empty-desc {
+  max-width: 580px;
+  margin: 0 auto 20px;
+  font-size: 14px;
+  color: var(--txt-muted);
+}
+
+.dash-empty-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Grade de 7 KPIs Executivos */
+.dash-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.dash-kpi-card {
+  background: #111111;
+  border: 1px solid var(--bd);
+  border-top: 2px solid #3a3a3a;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 126px;
+}
+
+.dash-kpi-card.dash-kpi-span2 {
+  grid-column: span 2;
+}
+
+.dash-kpi-card.saude-ok {
+  border-top-color: var(--ok);
+  background: linear-gradient(180deg, rgba(34, 197, 94, 0.06) 0%, #111111 65%);
+}
+
+.dash-kpi-card.saude-alerta {
+  border-top-color: var(--warn);
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.06) 0%, #111111 65%);
+}
+
+.dash-kpi-card.saude-critico {
+  border-top-color: var(--err);
+  background: linear-gradient(180deg, rgba(248, 113, 113, 0.07) 0%, #111111 65%);
+}
+
+.dash-kpi-topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.dash-kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.3px;
+  color: #b8b8b8;
+}
+
+.dash-kpi-tag {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  padding: 2px 6px;
+  border: 1px solid #333;
+  color: #a3a3a3;
+  background: #0a0a0a;
+}
+
+.dash-kpi-valor {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--txt-bright);
+  letter-spacing: 0.5px;
+  margin: 4px 0 8px;
+}
+
+.dash-kpi-valor-moeda {
+  font-size: 23px;
+}
+
+.dash-kpi-sub {
+  font-size: 12px;
+  color: var(--txt-muted);
+  margin-top: 6px;
+}
+
+.dash-progresso-linha {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.dash-kpi-barra {
+  height: 6px;
+  background: #1d1d1d;
+  border: 1px solid #2a2a2a;
+  overflow: hidden;
+}
+
+.dash-kpi-barra-grande {
+  height: 12px;
+}
+
+.dash-kpi-barra-fill {
+  height: 100%;
+  background: var(--txt-bright);
+  transition: width 0.25s ease;
+}
+
+.saude-ok .dash-kpi-barra-fill { background: var(--ok); }
+.saude-alerta .dash-kpi-barra-fill { background: var(--warn); }
+.saude-critico .dash-kpi-barra-fill { background: var(--err); }
+
+/* Grade de Gráficos */
+.dash-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 28px;
+}
+
+.dash-chart-card {
+  margin-bottom: 0;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-chart-card.dash-chart-wide {
+  grid-column: 1 / -1;
+}
+
+.dash-chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid #1f1f1f;
+}
+
+.dash-chart-header h2 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 1.6px;
+}
+
+.dash-chart-sub {
+  font-size: 12px;
+}
+
+.dash-chart-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 220px;
+}
+
+.dash-chart-empty {
+  text-align: center;
+  padding: 36px 16px;
+  color: var(--txt-muted);
+  font-size: 13px;
+  border: 1px dashed #262626;
+  background: #0c0c0c;
+}
+
+/* Gráfico 1: Donut + Legenda */
+.dash-donut-wrap {
+  display: grid;
+  grid-template-columns: 185px 1fr;
+  gap: 20px;
+  align-items: center;
+}
+
+.dash-donut-svg {
+  width: 175px;
+  height: 175px;
+  display: block;
+  margin: 0 auto;
+}
+
+.dash-legenda-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dash-legenda-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #1b1b1b;
+}
+
+.dash-legenda-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.dash-legenda-esq {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.dash-dot {
+  width: 11px;
+  height: 11px;
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+.dash-legenda-titulo {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--txt-bright);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+
+.dash-legenda-detalhe {
+  font-size: 11px;
+  color: var(--txt-muted);
+  margin-top: 2px;
+}
+
+.dash-legenda-valor {
+  text-align: right;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--txt-bright);
+  white-space: nowrap;
+}
+
+.dash-legenda-pct {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--txt-muted);
+}
+
+/* Gráfico 2: Faltas vs Sobras */
+.dash-fin-box {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dash-fin-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dash-fin-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.dash-fin-track {
+  height: 22px;
+  background: #0b0b0b;
+  border: 1px solid #252525;
+  overflow: hidden;
+}
+
+.dash-fin-fill-falta {
+  height: 100%;
+  background: linear-gradient(90deg, #991b1b 0%, #ef4444 100%);
+}
+
+.dash-fin-fill-sobra {
+  height: 100%;
+  background: linear-gradient(90deg, #92400e 0%, #f59e0b 100%);
+}
+
+.dash-fin-saldo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #0b0b0b;
+  border: 1px solid #262626;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+/* Gráfico 3: Curva ABC Pareto */
+.dash-abc-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dash-abc-svg {
+  width: 100%;
+  height: 175px;
+  display: block;
+}
+
+.dash-abc-resumo {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.dash-abc-mini {
+  background: #0b0b0b;
+  border: 1px solid #242424;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+/* Gráfico 4 & 5: Barras Horizontais Ranqueadas (Top 10 e Categorias) */
+.dash-rank-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dash-rank-item {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.5fr) 2fr auto;
+  gap: 12px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.dash-rank-info {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-rank-cod {
+  color: var(--txt-muted);
+  margin-right: 6px;
+}
+
+.dash-rank-track {
+  height: 14px;
+  background: #0b0b0b;
+  border: 1px solid #242424;
+  display: flex;
+  overflow: hidden;
+}
+
+.dash-rank-bar-falta {
+  height: 100%;
+  background: #ef4444;
+}
+
+.dash-rank-bar-sobra {
+  height: 100%;
+  background: #f59e0b;
+}
+
+.dash-rank-bar-neutro {
+  height: 100%;
+  background: #a855f7;
+}
+
+.dash-rank-val {
+  text-align: right;
+  font-weight: 700;
+  white-space: nowrap;
+  min-width: 108px;
+}
+
+/* Seção de Gestão Operacional de Ciclos */
+.dash-gestao-section {
+  margin-top: 10px;
+}
+
+.dash-secao-divisor {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 8px 0 18px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--txt-muted);
+}
+
+.dash-secao-divisor::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--bd);
+}
+
+.dash-gestao-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 20px;
+  align-items: stretch;
+}
+
+@media (max-width: 1120px) {
+  .dash-filtros-grid,
+  .dash-filtros-grid.filtros-grid-4,
+  .dash-filtros-grid.filtros-grid-comp,
+  .dash-filtros-grid.filtros-grid-6 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .dash-filtro-inv {
+    grid-column: 1 / -1;
+  }
+  .dash-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .dash-charts-grid {
+    grid-template-columns: 1fr;
+  }
+  .dash-gestao-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .dash-filtros-grid,
+  .dash-filtros-grid.filtros-grid-4,
+  .dash-filtros-grid.filtros-grid-comp,
+  .dash-filtros-grid.filtros-grid-6 {
+    grid-template-columns: 1fr;
+  }
+  .dash-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .dash-kpi-card.dash-kpi-span2 {
+    grid-column: span 1;
+  }
+  .dash-donut-wrap {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+  .dash-abc-resumo {
+    grid-template-columns: 1fr;
+  }
+  .dash-rank-item {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #1b1b1b;
+  }
+  .dash-rank-val {
+    text-align: left;
+  }
+}
+
+/* ==========================================================================
+   OPERADORES, IDENTIFICAÇÃO E RASTREABILIDADE
+   ========================================================================== */
+.op-controle-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 16px 20px;
+  border-left: 3px solid var(--pri);
+  background: #0f0f0f;
+}
+
+.op-switch-label {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 10px 14px;
+  border: 1px solid var(--bd-light);
+  background: #161616;
+  font-size: 12px;
+  color: var(--txt-bright);
+}
+
+.op-switch-label input[type=checkbox] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ok);
+}
+
+.op-aviso-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #1c1507;
+  border: 1px solid var(--warn);
+  color: var(--warn);
+  font-size: 13px;
+}
+
+.op-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--bd);
+  padding-bottom: 12px;
+}
+
+.op-tab-btn {
+  min-height: 44px;
+  padding: 0 18px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  background: #121212;
+  color: var(--txt-muted);
+  border: 1px solid var(--bd);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.op-tab-btn:hover {
+  background: #1c1c1c;
+  color: var(--txt-bright);
+}
+
+.op-tab-btn.ativo {
+  background: #ffffff;
+  color: #0a0a0a;
+  border-color: #ffffff;
+}
+
+.op-painel {
+  display: none;
+}
+
+.op-painel.ativo {
+  display: block;
+}
+
+/* ==========================================================================
+   HISTÓRICO COMPARATIVO DE INVENTÁRIOS
+   ========================================================================== */
+.comp-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.comp-subpainel {
+  display: none;
+}
+
+.comp-subpainel.ativo {
+  display: block;
+}
+
+@media (max-width: 1180px) {
+  .comp-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .comp-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   ENDEREÇAMENTO FÍSICO DE ESTOQUE (WMS / ALMOXARIFADO / CD)
+   ========================================================================== */
+.end-painel {
+  display: none;
+}
+
+.end-painel.ativo {
+  display: block;
+}
+
+.wms-contagem-card {
+  border-left: 4px solid #ffffff;
+  background: #0e0e0e;
+}
+
+.wms-detalhe-box {
+  background: #141414;
+  border: 1px solid var(--bd);
+  padding: 12px 14px;
+}
+
+.wms-alerta-posicao {
+  background: #231906;
+  border: 1px solid var(--warn);
+  border-left: 4px solid var(--warn);
+  color: #fde68a;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+
+/* ==========================================================================
+   RELATÓRIOS EXECUTIVOS E GERENCIAIS
+   ========================================================================== */
+.rel-gerencial-card {
+  border-left: 4px solid #ffffff;
+}
+
+.rel-secoes-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rel-secao-chip {
+  font-size: 12px;
+  padding: 5px 10px;
+  border: 1px solid #2b2b2b;
+  background: #111111;
+}
+
+.rel-previa-box {
+  background: #101010;
+  border: 1px solid var(--bd);
+  padding: 14px;
+}
+
+.rel-prev-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.rel-prev-kpis > div {
+  background: #161616;
+  border: 1px solid #262626;
+  padding: 8px 10px;
+}
+
+.rel-prev-kpis span {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.rel-prev-kpis strong {
+  font-size: 14px;
+  color: #ffffff;
+}
+
+.rel-prev-insights {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rel-prev-insight {
+  font-size: 12.5px;
+  padding: 8px 10px;
+  border-left: 3px solid #666;
+  background: #151515;
+}
+
+.rel-prev-insight.rel-sev-critico { border-left-color: var(--err); }
+.rel-prev-insight.rel-sev-alerta { border-left-color: var(--warn); }
+.rel-prev-insight.rel-sev-ok { border-left-color: var(--ok); }
+
+@media (max-width: 1100px) {
+  .rel-prev-kpis {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .rel-prev-kpis {
+    grid-template-columns: 1fr 1fr;
   }
 }

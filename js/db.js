@@ -1,11 +1,11 @@
 /* IndexedDB — API genérica. Expõe o objeto global DB. */
 const DB = (() => {
   const NOME = 'inventario-db';
-  const VERSAO = 1;
+  const VERSAO = 3;
   let conexao = null;
 
-  /* Migrações incrementais do schema por versão (mantendo v1 atual) */
-  function migrarEstrutura(db, oldVersion) {
+  /* Migrações incrementais do schema por versão (preservando dados existentes) */
+  function migrarEstrutura(db, oldVersion, tx) {
     if (oldVersion < 1) {
       if (!db.objectStoreNames.contains('inventarios')) {
         const inv = db.createObjectStore('inventarios', { keyPath: 'id', autoIncrement: true });
@@ -35,8 +35,48 @@ const DB = (() => {
       }
     }
 
-    // Futuras migrações incrementais:
-    // if (oldVersion < 2) { ... }
+    if (oldVersion < 2) {
+      if (!db.objectStoreNames.contains('operadores')) {
+        const op = db.createObjectStore('operadores', { keyPath: 'id', autoIncrement: true });
+        op.createIndex('codigo', 'codigo', { unique: true });
+        op.createIndex('status', 'status');
+      }
+
+      if (tx && db.objectStoreNames.contains('logs')) {
+        const logsStore = tx.objectStore('logs');
+        if (!logsStore.indexNames.contains('inv_ean')) {
+          logsStore.createIndex('inv_ean', ['inventarioId', 'ean']);
+        }
+        if (!logsStore.indexNames.contains('operadorCodigo')) {
+          logsStore.createIndex('operadorCodigo', 'operadorCodigo');
+        }
+      }
+    }
+
+    if (oldVersion < 3) {
+      if (!db.objectStoreNames.contains('enderecos')) {
+        const end = db.createObjectStore('enderecos', { keyPath: 'id', autoIncrement: true });
+        end.createIndex('codigo', 'codigo', { unique: true });
+        end.createIndex('chaveEstrutura', 'chaveEstrutura', { unique: true });
+        end.createIndex('status', 'status');
+      }
+
+      if (!db.objectStoreNames.contains('vinculosEndereco')) {
+        const vinc = db.createObjectStore('vinculosEndereco', { keyPath: 'id', autoIncrement: true });
+        vinc.createIndex('inventarioId', 'inventarioId');
+        vinc.createIndex('enderecoId', 'enderecoId');
+        vinc.createIndex('inv_ean', ['inventarioId', 'ean']);
+        vinc.createIndex('inv_endereco', ['inventarioId', 'enderecoId']);
+        vinc.createIndex('inv_ean_end', ['inventarioId', 'ean', 'enderecoId'], { unique: true });
+      }
+
+      if (!db.objectStoreNames.contains('enderecosInventario')) {
+        const escopo = db.createObjectStore('enderecosInventario', { keyPath: 'id', autoIncrement: true });
+        escopo.createIndex('inventarioId', 'inventarioId');
+        escopo.createIndex('enderecoId', 'enderecoId');
+        escopo.createIndex('inv_endereco', ['inventarioId', 'enderecoId'], { unique: true });
+      }
+    }
   }
 
   function tratarErroBanco(err) {
@@ -51,7 +91,7 @@ const DB = (() => {
     if (conexao) return Promise.resolve(conexao);
     return new Promise((resolve, reject) => {
       const req = indexedDB.open(NOME, VERSAO);
-      req.onupgradeneeded = (e) => migrarEstrutura(req.result, e.oldVersion);
+      req.onupgradeneeded = (e) => migrarEstrutura(req.result, e.oldVersion, req.transaction);
       req.onsuccess = () => {
         conexao = req.result;
         conexao.onversionchange = () => {

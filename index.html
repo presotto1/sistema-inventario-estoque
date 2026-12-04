@@ -522,34 +522,186 @@
           <button id="btn-cadastrar-manual" class="btn btn-sm btn-primary">Registrar com Descrição Manual</button>
         </div>
 
-        <!-- Últimas 20 Bipagens -->
+        <!-- Abas internas da Contagem: Últimas 20 Bipagens | Produtos Contados -->
         <div class="card" style="margin-top: 20px;">
-          <div class="topo-recentes">
-            <h2>Últimas 20 Bipagens Realizadas</h2>
-            <span id="contador-recentes" class="muted">Nenhuma bipagem registrada</span>
+          <div class="op-tabs" style="margin-bottom: 14px;">
+            <button type="button" id="tab-contagem-recentes" class="op-tab-btn ativo" data-contagem-tab="recentes">🕒 Últimas 20 Bipagens</button>
+            <button type="button" id="tab-contagem-analitico" class="op-tab-btn" data-contagem-tab="analitico">📊 Produtos Contados</button>
           </div>
 
-          <div class="tabela-container">
-            <table class="tabela-dados" id="tabela-bipagens">
+          <!-- Painel 1: Últimas 20 Bipagens -->
+          <div id="contagem-painel-recentes">
+            <div class="topo-recentes">
+              <h2>Últimas 20 Bipagens Realizadas</h2>
+              <span id="contador-recentes" class="muted">Nenhuma bipagem registrada</span>
+            </div>
+
+            <div class="tabela-container">
+              <table class="tabela-dados" id="tabela-bipagens">
+                <thead>
+                  <tr>
+                    <th>Hora</th>
+                    <th>EAN</th>
+                    <th>Descrição</th>
+                    <th>Local</th>
+                    <th>Operador</th>
+                    <th style="text-align:right">Qtd Bipada</th>
+                    <th style="text-align:center">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-bipagens">
+                  <tr><td colspan="7" class="muted" style="text-align:center">Aguardando leituras...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Painel 2: Produtos Contados (Painel Analítico de Contagem) -->
+          <div id="contagem-painel-analitico" style="display:none;">
+            <div class="topo-recentes">
+              <div>
+                <h2>Produtos Contados</h2>
+                <span id="analitico-info-registros" class="muted">Nenhum produto contado neste inventário</span>
+              </div>
+              <button type="button" id="btn-analitico-atualizar" class="btn btn-sm">↻ Atualizar</button>
+            </div>
+
+            <div class="analitico-controles">
+              <label class="analitico-campo-busca">Pesquisar (EAN, SKU ou Descrição)
+                <input type="text" id="analitico-busca-ean" placeholder="Digite ou bipe EAN, SKU ou descrição..." autocomplete="off">
+              </label>
+              <label>Filtro
+                <select id="analitico-filtro">
+                  <option value="todos">Todos os produtos</option>
+                  <option value="divergencia">Produtos com divergência</option>
+                  <option value="ajustados">Produtos ajustados manualmente</option>
+                  <option value="estornos">Produtos com estornos</option>
+                </select>
+              </label>
+              <label>Ordenação
+                <select id="analitico-ordem">
+                  <option value="recentes">Mais recentemente movimentados</option>
+                  <option value="maior_qtd">Maior quantidade bipada</option>
+                  <option value="maior_divergencia">Maior divergência</option>
+                  <option value="alfabetica">Ordem alfabética</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="tabela-container">
+              <table class="tabela-dados" id="tabela-produtos-contados">
+                <thead>
+                  <tr>
+                    <th>EAN</th>
+                    <th>SKU</th>
+                    <th>Descrição</th>
+                    <th style="text-align:right">Bipagens Orig.</th>
+                    <th style="text-align:right">Qtd Efetiva</th>
+                    <th style="text-align:right">Qtd Esperada</th>
+                    <th style="text-align:right">Divergência</th>
+                    <th>Operador</th>
+                    <th>Última Movimentação</th>
+                    <th style="text-align:center">Ajuste / Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-produtos-contados">
+                  <tr><td colspan="10" class="muted" style="text-align:center">Nenhum produto contado neste inventário.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="paginacao" id="analitico-paginacao" style="display:none;">
+              <button type="button" id="btn-analitico-ant" class="btn btn-sm">◀ Anterior</button>
+              <span id="analitico-pag-info" class="muted">Página 1 de 1</span>
+              <button type="button" id="btn-analitico-prox" class="btn btn-sm">Próxima ▶</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modal Analítico de Contagem: Correção Manual e Histórico de Auditoria por EAN -->
+    <div id="modal-detalhe-produto-contagem" class="modal-overlay">
+      <div class="modal-box modal-box-largo">
+        <div class="modal-header" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <span id="detalhe-prod-titulo">Produtos Contados — Ajuste e Histórico</span>
+          <button type="button" id="btn-fechar-detalhe-produto-topo" class="btn btn-sm">✕</button>
+        </div>
+
+        <div class="detalhe-prod-resumo">
+          <div><span class="muted">EAN:</span> <code id="detalhe-prod-ean">-</code></div>
+          <div><span class="muted">SKU:</span> <code id="detalhe-prod-sku">-</code></div>
+          <div style="grid-column: 1 / -1;"><span class="muted">Descrição:</span> <strong id="detalhe-prod-desc">-</strong></div>
+        </div>
+
+        <div class="detalhe-prod-kpis">
+          <div class="detalhe-kpi-box">
+            <span class="muted">Qtd Original Bipada</span>
+            <strong id="detalhe-prod-bipagens-originais">0</strong>
+          </div>
+          <div class="detalhe-kpi-box">
+            <span class="muted">Qtd Efetiva Atual</span>
+            <strong id="detalhe-prod-qtd-efetiva" style="color: var(--accent);">0</strong>
+          </div>
+          <div class="detalhe-kpi-box">
+            <span class="muted">Qtd Esperada</span>
+            <strong id="detalhe-prod-qtd-esperada">-</strong>
+          </div>
+          <div class="detalhe-kpi-box">
+            <span class="muted">Divergência</span>
+            <strong id="detalhe-prod-divergencia">-</strong>
+          </div>
+        </div>
+
+        <form id="form-ajuste-manual-ean" class="detalhe-form-ajuste">
+          <h3 style="margin:0 0 10px 0; font-size:14px;">Corrigir Quantidade Efetiva</h3>
+          <div class="detalhe-form-grid">
+            <label>Nova quantidade desejada *
+              <input type="number" id="ajuste-nova-qtd" min="0" step="1" required>
+            </label>
+            <label>Operador responsável
+              <input type="text" id="ajuste-operador-exibicao" readonly style="background:#141414; color:#e6e6e6;">
+            </label>
+            <label id="wrap-ajuste-endereco" style="grid-column: 1 / -1; display:none;">Endereço / Local do ajuste
+              <select id="ajuste-endereco-id"></select>
+            </label>
+            <label style="grid-column: 1 / -1;">Motivo do ajuste *
+              <input type="text" id="ajuste-motivo" required maxlength="200" placeholder="Ex.: Conferência física em prateleira, embalagem violada...">
+            </label>
+          </div>
+          <p id="ajuste-erro" style="display:none; color: var(--err); margin:8px 0 0 0;"></p>
+          <div class="acoes" style="margin-top: 12px;">
+            <button type="submit" id="btn-confirmar-ajuste-manual" class="btn btn-primary">Registrar Ajuste</button>
+            <button type="button" id="btn-fechar-detalhe-produto" class="btn">Fechar</button>
+          </div>
+        </form>
+
+        <div style="margin-top: 18px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <h3 style="margin:0; font-size:14px;">Histórico de Bipagens, Ajustes e Estornos</h3>
+            <span id="detalhe-hist-total" class="muted">0 evento(s)</span>
+          </div>
+          <div class="tabela-container" style="max-height: 280px; overflow-y: auto;">
+            <table class="tabela-dados" id="tabela-historico-produto-contagem">
               <thead>
                 <tr>
-                  <th>Hora</th>
-                  <th>EAN</th>
-                  <th>Descrição</th>
+                  <th>Data / Hora</th>
+                  <th>Tipo</th>
+                  <th style="text-align:right">Anterior → Posterior</th>
                   <th>Local</th>
                   <th>Operador</th>
-                  <th style="text-align:right">Qtd Bipada</th>
-                  <th style="text-align:center">Ações</th>
+                  <th>Motivo</th>
+                  <th style="text-align:center">Ação</th>
                 </tr>
               </thead>
-              <tbody id="tbody-bipagens">
-                <tr><td colspan="7" class="muted" style="text-align:center">Aguardando leituras...</td></tr>
+              <tbody id="tbody-historico-produto-contagem">
+                <tr><td colspan="7" class="muted" style="text-align:center">Sem eventos registrados.</td></tr>
               </tbody>
             </table>
           </div>
         </div>
       </div>
-    </section>
+    </div>
 
     <!-- Modal para Item Não Cadastrado (Descrição Manual) -->
     <div id="modal-manual" class="modal-overlay">

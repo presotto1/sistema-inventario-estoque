@@ -1,7 +1,7 @@
 /* IndexedDB — API genérica. Expõe o objeto global DB. */
 const DB = (() => {
   const NOME = 'inventario-db';
-  const VERSAO = 3;
+  const VERSAO = 4;
   let conexao = null;
 
   /* Migrações incrementais do schema por versão (preservando dados existentes) */
@@ -75,6 +75,18 @@ const DB = (() => {
         escopo.createIndex('inventarioId', 'inventarioId');
         escopo.createIndex('enderecoId', 'enderecoId');
         escopo.createIndex('inv_endereco', ['inventarioId', 'enderecoId'], { unique: true });
+      }
+    }
+
+    if (oldVersion < 4) {
+      if (!db.objectStoreNames.contains('ajustesContagem')) {
+        const aj = db.createObjectStore('ajustesContagem', { keyPath: 'id', autoIncrement: true });
+        aj.createIndex('inventarioId', 'inventarioId');
+        aj.createIndex('inv_ean', ['inventarioId', 'ean']);
+        aj.createIndex('bipagemOriginalId', 'bipagemOriginalId');
+        aj.createIndex('estornoBipagemId', 'estornoBipagemId', { unique: true });
+        aj.createIndex('operadorCodigo', 'operadorCodigo');
+        aj.createIndex('inv_endereco', ['inventarioId', 'enderecoId']);
       }
     }
   }
@@ -240,6 +252,28 @@ const DB = (() => {
     return lista.length;
   }
 
+  /* Substitui múltiplas stores em uma única transação atômica readwrite (limpa e grava tudo ou faz rollback automático) */
+  async function replaceAllStores(mapaStores) {
+    const nomes = Object.keys(mapaStores || {});
+    if (nomes.length === 0) return;
+    const db = await abrir();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(nomes, 'readwrite');
+      for (let i = 0; i < nomes.length; i++) {
+        const nome = nomes[i];
+        const st = tx.objectStore(nome);
+        st.clear();
+        const lista = mapaStores[nome] || [];
+        for (let j = 0; j < lista.length; j++) {
+          st.add(lista[j]);
+        }
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tratarErroBanco(tx.error));
+      tx.onabort = () => reject(tratarErroBanco(tx.error || new Error('Transação atômica de restauração abortada')));
+    });
+  }
+
   return {
     VERSAO,
     abrir,
@@ -254,6 +288,7 @@ const DB = (() => {
     clear,
     clearMany,
     count,
-    addMany
+    addMany,
+    replaceAllStores
   };
 })();

@@ -38,10 +38,10 @@ const Comparativo = (() => {
     });
   }
 
-  /* Monta snapshot imutável de um inventário usando APENAS seus próprios produtos, custos e bipagens originais */
-  function prepararSnapshotInventario(inv, produtos = [], bipagens = [], { categoria = 'TODAS' } = {}) {
+  /* Monta snapshot imutável de um inventário usando APENAS seus próprios produtos, custos, bipagens e ajustes originais */
+  function prepararSnapshotInventario(inv, produtos = [], bipagens = [], { categoria = 'TODAS', ajustes = [] } = {}) {
     const AnaliseMod = _Analise();
-    const cruzadosCompletos = AnaliseMod.cruzarDados(produtos, bipagens);
+    const cruzadosCompletos = AnaliseMod.cruzarDados(produtos, bipagens, ajustes);
     const itensEscopo = categoria && categoria !== 'TODAS'
       ? AnaliseMod.filtrarItensDashboard(cruzadosCompletos, { categoria, status: 'TODOS' })
       : cruzadosCompletos;
@@ -555,11 +555,12 @@ const Comparativo = (() => {
     const snapshots = [];
     for (let i = 0; i < inventarios.length; i++) {
       const inv = inventarios[i];
-      const [prods, bips] = await Promise.all([
+      const [prods, bips, ajustes] = await Promise.all([
         DB.getAll('produtos', 'inventarioId', inv.id),
-        DB.getAll('bipagens', 'inventarioId', inv.id)
+        DB.getAll('bipagens', 'inventarioId', inv.id),
+        DB.getAll('ajustesContagem', 'inventarioId', inv.id)
       ]);
-      snapshots.push(prepararSnapshotInventario(inv, prods, bips, { categoria }));
+      snapshots.push(prepararSnapshotInventario(inv, prods, bips, { categoria, ajustes }));
     }
     return snapshots;
   }

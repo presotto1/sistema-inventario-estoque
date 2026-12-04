@@ -35,22 +35,22 @@ Este sistema resolve essas dores oferecendo:
 ## 🖼️ Screenshots
 
 ### 1. Tela Inicial e Gestão de Ciclos
-![Tela Inicial e Gestão de Ciclos](img/Inventario.Inicio.jpg)
+![Tela Inicial e Gestão de Ciclos](img/Inicio.inventario.foco.jpg)
 
 ### 2. Importação e Validação de Planilhas
-![Importação e Validação de Planilhas](img/Inventario.Importar.jpg)
+![Importação e Validação de Planilhas](img/importacao.jpg)
 
 ### 3. Contagem Física por Código de Barras
-![Contagem Física por Código de Barras](img/Inventario.contagem.jpg)
+![Contagem Física por Código de Barras](img/contagem.jpg)
 
 ### 4. Análise de Divergências, Acuracidade e Curva ABC
-![Análise de Divergências, Acuracidade e Curva ABC](img/Inventario.divergencias.jpg)
+![Análise de Divergências, Acuracidade e Curva ABC](img/Analise%20de%20Divergencias.jpg)
 
 ### 5. Exportação de Relatórios Executivos
-![Exportação de Relatórios Executivos](img/Inventario.relatorios.jpg)
+![Exportação de Relatórios Executivos](img/Relatorios.jpg)
 
 ### 6. Backup, Restauração e Teste de Carga
-![Backup, Restauração e Teste de Carga](img/Inventario.configuracoes.jpg)
+![Backup, Restauração e Teste de Carga](img/Configs.backup.jpg)
 
 ---
 

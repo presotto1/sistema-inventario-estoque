@@ -204,11 +204,20 @@ const Analise = (() => {
     return resultado;
   }
 
-  /* Cruzamento puro em memória (produtos x bipagens) */
-  function cruzarDados(produtos, bipagens) {
-    // Agrupa bipagens por EAN (ignora quantidades inválidas com aviso explícito)
-    const contagensPorEan = new Map();
+  /* Cálculo centralizado da quantidade efetiva por EAN (única fonte de verdade: bipagens originais + ajustes + estornos) */
+  function calcularQuantidadesEfetivas(bipagens = [], ajustes = []) {
+    const brutoPorEan = new Map();
+    const estornosPorEan = new Map();
+    const ajustesManuaisPorEan = new Map();
+    const idsBipagensEstornadas = new Set();
+    const eansComAjusteManual = new Set();
+    const eansComEstorno = new Set();
+    const eansEnvolvidos = new Set();
+
+    let totalBipagensValidas = 0;
     let bipagensInvalidasIgnoradas = 0;
+    let ajustesInvalidosIgnorados = 0;
+
     for (let i = 0; i < bipagens.length; i++) {
       const b = bipagens[i];
       const ean = String(b.ean ?? '');
@@ -218,10 +227,81 @@ const Analise = (() => {
         console.warn(`[Analise] Bipagem ignorada por quantidade inválida (id=${b.id}, ean="${ean}", quantidade=${JSON.stringify(b.quantidade)}).`);
         continue;
       }
-      contagensPorEan.set(ean, (contagensPorEan.get(ean) || 0) + qtd);
+      totalBipagensValidas++;
+      eansEnvolvidos.add(ean);
+      brutoPorEan.set(ean, (brutoPorEan.get(ean) || 0) + qtd);
     }
-    if (bipagensInvalidasIgnoradas > 0 && typeof document !== 'undefined') {
-      toast(`Aviso: ${fmtNum(bipagensInvalidasIgnoradas)} bipagem(ns) com quantidade inválida foram ignoradas na análise.`, true);
+
+    const listaAjustes = Array.isArray(ajustes) ? ajustes : [];
+    for (let i = 0; i < listaAjustes.length; i++) {
+      const aj = listaAjustes[i];
+      if (!aj) continue;
+      const ean = String(aj.ean ?? '');
+      const dif = Number(aj.diferenca);
+      if (!ean || !Number.isFinite(dif) || !Number.isInteger(dif) || dif === 0) {
+        ajustesInvalidosIgnorados++;
+        continue;
+      }
+
+      if (aj.tipoEvento === 'ESTORNO_BIPAGEM') {
+        const bipId = aj.bipagemOriginalId;
+        if (bipId !== null && bipId !== undefined) {
+          if (idsBipagensEstornadas.has(Number(bipId))) {
+            // Proteção defensiva contra eventual estorno duplicado em dados externos
+            ajustesInvalidosIgnorados++;
+            continue;
+          }
+          idsBipagensEstornadas.add(Number(bipId));
+        }
+        eansEnvolvidos.add(ean);
+        eansComEstorno.add(ean);
+        estornosPorEan.set(ean, (estornosPorEan.get(ean) || 0) + dif);
+      } else if (aj.tipoEvento === 'AJUSTE_MANUAL') {
+        eansEnvolvidos.add(ean);
+        eansComAjusteManual.add(ean);
+        ajustesManuaisPorEan.set(ean, (ajustesManuaisPorEan.get(ean) || 0) + dif);
+      } else {
+        ajustesInvalidosIgnorados++;
+      }
+    }
+
+    const efetivoPorEan = new Map();
+    let totalUnidadesBrutas = 0;
+    let totalUnidadesEfetivas = 0;
+
+    for (const ean of eansEnvolvidos) {
+      const bruto = brutoPorEan.get(ean) || 0;
+      const estornos = estornosPorEan.get(ean) || 0;
+      const manuais = ajustesManuaisPorEan.get(ean) || 0;
+      const efetivo = Math.max(0, bruto + estornos + manuais);
+      totalUnidadesBrutas += bruto;
+      totalUnidadesEfetivas += efetivo;
+      efetivoPorEan.set(ean, efetivo);
+    }
+
+    return {
+      brutoPorEan,
+      estornosPorEan,
+      ajustesManuaisPorEan,
+      efetivoPorEan,
+      idsBipagensEstornadas,
+      eansComAjusteManual,
+      eansComEstorno,
+      totalBipagensValidas,
+      totalUnidadesBrutas,
+      totalUnidadesEfetivas,
+      bipagensInvalidasIgnoradas,
+      ajustesInvalidosIgnorados
+    };
+  }
+
+  /* Cruzamento puro em memória (produtos x bipagens x ajustes/estornos) */
+  function cruzarDados(produtos, bipagens, ajustes = []) {
+    const calc = calcularQuantidadesEfetivas(bipagens, ajustes);
+    const contagensPorEan = calc.efetivoPorEan;
+
+    if (calc.bipagensInvalidasIgnoradas > 0 && typeof document !== 'undefined') {
+      toast(`Aviso: ${fmtNum(calc.bipagensInvalidasIgnoradas)} bipagem(ns) com quantidade inválida foram ignoradas na análise.`, true);
     }
 
     const resultado = [];
@@ -249,6 +329,10 @@ const Analise = (() => {
         localizacao: p.localizacao || '-',
         qtdEstoque: estoque,
         qtdContada: contado,
+        qtdBipadaBruta: calc.brutoPorEan.get(ean) || 0,
+        deltaAjustes: (calc.estornosPorEan.get(ean) || 0) + (calc.ajustesManuaisPorEan.get(ean) || 0),
+        possuiAjusteManual: calc.eansComAjusteManual.has(ean),
+        possuiEstorno: calc.eansComEstorno.has(ean),
         difQtd,
         difValor,
         difPct,
@@ -258,9 +342,9 @@ const Analise = (() => {
       });
     }
 
-    // Itens bipados que não estavam no cadastro (NÃO CADASTRADO)
+    // Itens bipados que não estavam no cadastro (NÃO CADASTRADO) com saldo efetivo > 0
     for (const [ean, contado] of contagensPorEan.entries()) {
-      if (!eansProcessados.has(ean)) {
+      if (!eansProcessados.has(ean) && contado > 0) {
         resultado.push({
           id: 'nc_' + ean,
           codigo: 'INEXISTENTE',
@@ -270,6 +354,8 @@ const Analise = (() => {
           localizacao: '-',
           qtdEstoque: 0,
           qtdContada: contado,
+          qtdBipadaBruta: calc.brutoPorEan.get(ean) || 0,
+          deltaAjustes: (calc.estornosPorEan.get(ean) || 0) + (calc.ajustesManuaisPorEan.get(ean) || 0),
           difQtd: contado,
           difValor: 0,
           difPct: 100,
@@ -284,13 +370,20 @@ const Analise = (() => {
   }
 
   /* 4a. Função que cruza produtos x contagens (por inventarioId no browser ou arrays diretos em testes) */
-  async function cruzarProdutosContagens(inventarioIdOuProdutos, bipagensDiretas) {
+  async function cruzarProdutosContagens(inventarioIdOuProdutos, bipagensDiretas, ajustesDiretos) {
     if (Array.isArray(inventarioIdOuProdutos)) {
-      return cruzarDados(inventarioIdOuProdutos, Array.isArray(bipagensDiretas) ? bipagensDiretas : []);
+      return cruzarDados(
+        inventarioIdOuProdutos,
+        Array.isArray(bipagensDiretas) ? bipagensDiretas : [],
+        Array.isArray(ajustesDiretos) ? ajustesDiretos : []
+      );
     }
-    const produtos = await DB.getAll('produtos', 'inventarioId', inventarioIdOuProdutos);
-    const bipagens = await DB.getAll('bipagens', 'inventarioId', inventarioIdOuProdutos);
-    return cruzarDados(produtos, bipagens);
+    const [produtos, bipagens, ajustes] = await Promise.all([
+      DB.getAll('produtos', 'inventarioId', inventarioIdOuProdutos),
+      DB.getAll('bipagens', 'inventarioId', inventarioIdOuProdutos),
+      Promise.resolve().then(() => DB.getAll('ajustesContagem', 'inventarioId', inventarioIdOuProdutos)).catch(() => [])
+    ]);
+    return cruzarDados(produtos, bipagens, ajustes);
   }
 
   /* Função centralizada de cálculo de resumo (usada na tela de Divergências e nos Relatórios) */
@@ -308,9 +401,12 @@ const Analise = (() => {
     let totalSobraUn = 0;
     let totalSobraVal = 0;
     let valorTotalEstoque = 0;
+    let valorTotalContado = 0;
     let totalDivergenciaAbsVal = 0;
     let totalUnidadesEstoque = 0;
     let totalUnidadesContadas = 0;
+    let totalUnidadesBipadasBrutas = 0;
+    let totalProdutosAjustados = 0;
 
     let qtdA = 0, valA = 0;
     let qtdB = 0, valB = 0;
@@ -319,6 +415,10 @@ const Analise = (() => {
     for (let i = 0; i < dados.length; i++) {
       const d = dados[i];
       totalUnidadesContadas += Number(d.qtdContada) || 0;
+      totalUnidadesBipadasBrutas += Number(d.qtdBipadaBruta !== undefined ? d.qtdBipadaBruta : d.qtdContada) || 0;
+      if (d.possuiAjusteManual || d.possuiEstorno || (Number(d.deltaAjustes) || 0) !== 0) {
+        totalProdutosAjustados++;
+      }
 
       if (d.status !== 'NAO_CADASTRADO') {
         totalCadastrados++;
@@ -326,6 +426,7 @@ const Analise = (() => {
         if ((Number(d.qtdContada) || 0) > 0) skusInventariados++;
         totalUnidadesEstoque += Number(d.qtdEstoque) || 0;
         valorTotalEstoque += (Number(d.qtdEstoque) || 0) * (Number(d.custoUnitario) || 0);
+        valorTotalContado += (Number(d.qtdContada) || 0) * (Number(d.custoUnitario) || 0);
         totalDivergenciaAbsVal += Math.abs(Number(d.difValor) || 0);
       }
 
@@ -356,6 +457,7 @@ const Analise = (() => {
     totalFaltaVal = Math.round(totalFaltaVal * 100) / 100;
     totalSobraVal = Math.round(totalSobraVal * 100) / 100;
     valorTotalEstoque = Math.round(valorTotalEstoque * 100) / 100;
+    valorTotalContado = Math.round(valorTotalContado * 100) / 100;
     totalDivergenciaAbsVal = Math.round(totalDivergenciaAbsVal * 100) / 100;
     const saldoUn = totalFaltaUn + totalSobraUn;
     const saldoVal = Math.round((totalFaltaVal + totalSobraVal) * 100) / 100;
@@ -382,8 +484,11 @@ const Analise = (() => {
       progressoPct,
       totalUnidadesEstoque,
       totalUnidadesContadas,
+      totalUnidadesBipadasBrutas,
+      totalProdutosAjustados,
       acuraciaPct,
       valorTotalEstoque,
+      valorTotalContado,
       totalDivergenciaAbsVal,
       acuracidadeFinanceiraPct,
       qtdFaltaParcial,
@@ -861,6 +966,10 @@ const Analise = (() => {
       ['Itens Corretos (OK)', resumo.corretos],
       ['Acuracidade do Estoque — SKU (%)', `${resumo.acuraciaPct}%`],
       ['Valor Total do Estoque (R$)', resumo.valorTotalEstoque],
+      ['Valor Total Contado (R$)', resumo.valorTotalContado],
+      ['Unidades Bipadas Originais', resumo.totalUnidadesBipadasBrutas],
+      ['Unidades Efetivas Contadas', resumo.totalUnidadesContadas],
+      ['Produtos Ajustados / Estornados', resumo.totalProdutosAjustados],
       ['Divergência Absoluta Cadastrados (R$)', resumo.totalDivergenciaAbsVal],
       ['Acuracidade Financeira (%)', `${resumo.acuracidadeFinanceiraPct}%`],
       ['Total de Divergências (Itens)', resumo.totalDivergentes],
@@ -956,6 +1065,7 @@ const Analise = (() => {
     inicializar,
     aoAbrirTela,
     aoAbrirTelaRelatorios,
+    calcularQuantidadesEfetivas,
     cruzarProdutosContagens,
     cruzarDados,
     classificarStatus,
@@ -986,6 +1096,7 @@ if (typeof document !== 'undefined') {
 if (typeof module !== 'undefined') {
   module.exports = {
     ...Analise,
+    calcularQuantidadesEfetivas: Analise.calcularQuantidadesEfetivas,
     cruzarProdutosContagens: Analise.cruzarProdutosContagens,
     cruzarDados: Analise.cruzarDados,
     classificarStatus: Analise.classificarStatus,

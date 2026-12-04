@@ -58,7 +58,8 @@ const Relatorios = (() => {
   function extrairOperadoresAtuantes(bipagens = []) {
     const nomes = new Set();
     for (let i = 0; i < bipagens.length; i++) {
-      const op = String(bipagens[i].operador || bipagens[i].operadorNome || '').trim();
+      const reg = bipagens[i];
+      const op = String(reg.operadorExibicao || reg.operador || reg.operadorNome || '').trim();
       if (op && op !== '-' && op !== 'Padrão' && op !== '(Sem identificação)') {
         nomes.add(op);
       }
@@ -88,6 +89,7 @@ const Relatorios = (() => {
     inventario,
     produtos = [],
     bipagens = [],
+    ajustes = [],
     filtros = {},
     responsavel = '',
     secoes = SECOES_PADRAO,
@@ -114,9 +116,10 @@ const Relatorios = (() => {
 
     const secoesNorm = { ...SECOES_PADRAO, ...(secoes || {}) };
 
-    // 1. Filtra bipagens por período (quando aplicado, com fallback para a data do inventário em leituras legadas) e cruza dados com a fórmula oficial
+    // 1. Filtra bipagens e ajustes por período (quando aplicado, com fallback para a data do inventário em leituras legadas) e cruza dados com a fórmula oficial
     const bipagensFiltradas = AnaliseMod.filtrarBipagensPorPeriodo(bipagens, filtrosNorm.dataDe, filtrosNorm.dataAte, inventario.data);
-    const itensCompletos = AnaliseMod.cruzarDados(produtos, bipagensFiltradas);
+    const ajustesFiltrados = AnaliseMod.filtrarBipagensPorPeriodo(ajustes, filtrosNorm.dataDe, filtrosNorm.dataAte, inventario.data);
+    const itensCompletos = AnaliseMod.cruzarDados(produtos, bipagensFiltradas, ajustesFiltrados);
     const itensFiltrados = filtrarItensRelatorio(itensCompletos, filtrosNorm);
     const resumo = AnaliseMod.calcularResumo(itensFiltrados);
     const agregacoes = AnaliseMod.calcularAgregacoesDashboard(itensFiltrados);
@@ -135,8 +138,8 @@ const Relatorios = (() => {
       ? arred2((Math.abs(resumo.totalSobraVal) / resumo.valorTotalEstoque) * 100)
       : 0;
 
-    // 3. Responsável (informado pelo usuário ou derivado dos operadores reais das bipagens)
-    const operadoresAtuantes = extrairOperadoresAtuantes(bipagensFiltradas);
+    // 3. Responsável (informado pelo usuário ou derivado dos operadores reais das bipagens e ajustes/estornos)
+    const operadoresAtuantes = extrairOperadoresAtuantes([...bipagensFiltradas, ...ajustesFiltrados]);
     const responsavelFinal = String(responsavel || '').trim() ||
       (operadoresAtuantes.length > 0 ? operadoresAtuantes.slice(0, 4).join(', ') + (operadoresAtuantes.length > 4 ? ` (+${operadoresAtuantes.length - 4})` : '') : 'Não informado');
 
@@ -274,9 +277,11 @@ const Relatorios = (() => {
     if (possuiEnderecamento && EnderecosMod) {
       const prodsEscopo = produtos.filter(p => eansEscopoSet.has(String(p.ean ?? '')));
       const bipsEscopo = bipagensFiltradas.filter(b => eansEscopoSet.has(String(b.ean ?? '')));
+      const ajustesEscopo = ajustesFiltrados.filter(a => eansEscopoSet.has(String(a.ean ?? '')));
       analiseEnderecos = EnderecosMod.analisarInventarioPorEndereco({
         produtos: prodsEscopo,
         bipagens: bipsEscopo,
+        ajustes: ajustesEscopo,
         enderecos,
         vinculos: vinculosEndereco.filter(v => eansEscopoSet.has(String(v.ean ?? ''))),
         escopoRegistros: escopoEnderecos
@@ -317,6 +322,10 @@ const Relatorios = (() => {
         acuracidadeFisicaPct: Number(resumo.acuraciaPct) || 0,
         acuracidadeFinanceiraPct: Number(resumo.acuracidadeFinanceiraPct) || 0,
         valorTotalInventariado: resumo.valorTotalEstoque,
+        valorTotalContado: resumo.valorTotalContado,
+        totalUnidadesContadas: resumo.totalUnidadesContadas,
+        totalUnidadesBipadasBrutas: resumo.totalUnidadesBipadasBrutas,
+        totalProdutosAjustados: resumo.totalProdutosAjustados,
         valorTotalDivergenciasAbs: resumo.totalDivergenciaAbsVal,
         saldoLiquidoVal: resumo.saldoVal,
         saldoLiquidoUn: resumo.saldoUn,
@@ -627,6 +636,16 @@ const Relatorios = (() => {
               <span class="kpi-lbl">Percentual de Sobras</span>
               <div class="kpi-val">${fmtPct(ex.pctSobrasSkus)}</div>
               <div class="kpi-sub">${fmtNum(ex.qtdSobraCadastro)} cad. + ${fmtNum(ex.qtdNaoCadastrado)} avulsos | +${esc(fmtMoeda(ex.totalSobraVal))}</div>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-lbl">Valor do Estoque Contado</span>
+              <div class="kpi-val">${esc(fmtMoeda(ex.valorTotalContado))}</div>
+              <div class="kpi-sub">${fmtNum(ex.totalUnidadesContadas)} un. efetivas (${fmtNum(ex.totalUnidadesBipadasBrutas)} bipadas orig.)</div>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-lbl">Produtos Ajustados / Estornados</span>
+              <div class="kpi-val">${fmtNum(ex.totalProdutosAjustados)}</div>
+              <div class="kpi-sub">SKUs com ajuste manual ou estorno auditado</div>
             </div>
           </div>
         </section>
@@ -1227,6 +1246,8 @@ const Relatorios = (() => {
         ['Acuracidade Física (%)', Number(ex.acuracidadeFisicaPct.toFixed(1)), `${fmtNum(ex.skusCorretos)} / ${fmtNum(ex.qtdSkus)} SKUs`],
         ['Acuracidade Financeira (%)', Number(ex.acuracidadeFinanceiraPct.toFixed(1)), 'Aderência sobre o valor total inventariado'],
         ['Valor Total Inventariado (R$)', ex.valorTotalInventariado, 'Patrimônio cadastrado no escopo'],
+        ['Valor do Estoque Contado (R$)', ex.valorTotalContado, `${fmtNum(ex.totalUnidadesContadas)} un. efetivas (${fmtNum(ex.totalUnidadesBipadasBrutas)} bipadas originais)`],
+        ['Produtos Ajustados / Estornados', ex.totalProdutosAjustados, 'SKUs com ajuste manual ou estorno registrado'],
         ['Valor Total das Divergências — Absoluto (R$)', ex.valorTotalDivergenciasAbs, 'Soma absoluta |Dif R$| dos cadastrados'],
         ['Saldo Líquido das Divergências (R$)', ex.saldoLiquidoVal, `${ex.saldoLiquidoUn > 0 ? '+' : ''}${fmtNum(ex.saldoLiquidoUn)} unidades`],
         ['Percentual de Faltas — SKUs (%)', ex.pctFaltasSkus, `${fmtNum(ex.qtdFaltasTotal)} itens (${fmtNum(ex.qtdFaltaParcial)} parcial + ${fmtNum(ex.qtdNaoContado)} não contados)`],
@@ -1388,9 +1409,10 @@ const Relatorios = (() => {
     const ativo = typeof App !== 'undefined' ? await App.obterAtivo() : null;
     if (!ativo) return null;
 
-    const [produtos, bipagens, todosInventarios, enderecos, vinculosEndereco, escopoEnderecos] = await Promise.all([
+    const [produtos, bipagens, ajustes, todosInventarios, enderecos, vinculosEndereco, escopoEnderecos] = await Promise.all([
       db.getAll('produtos', 'inventarioId', ativo.id),
       db.getAll('bipagens', 'inventarioId', ativo.id),
+      db.getAll('ajustesContagem', 'inventarioId', ativo.id),
       db.getAll('inventarios'),
       db.getAll('enderecos'),
       db.getAll('vinculosEndereco', 'inventarioId', ativo.id),
@@ -1404,14 +1426,15 @@ const Relatorios = (() => {
     if (ComparativoMod && finalizados.length > 0) {
       for (let i = 0; i < finalizados.length; i++) {
         const invF = finalizados[i];
-        const [pF, bF] = invF.id === ativo.id
-          ? [produtos, bipagens]
+        const [pF, bF, aF] = invF.id === ativo.id
+          ? [produtos, bipagens, ajustes]
           : await Promise.all([
               db.getAll('produtos', 'inventarioId', invF.id),
-              db.getAll('bipagens', 'inventarioId', invF.id)
+              db.getAll('bipagens', 'inventarioId', invF.id),
+              db.getAll('ajustesContagem', 'inventarioId', invF.id)
             ]);
         snapshotsHistoricoFinalizados.push(
-          ComparativoMod.prepararSnapshotInventario(invF, pF, bF, { categoria: estado.categoria })
+          ComparativoMod.prepararSnapshotInventario(invF, pF, bF, { categoria: estado.categoria, ajustes: aF })
         );
       }
     }
@@ -1422,6 +1445,7 @@ const Relatorios = (() => {
         inventario: ativo,
         produtos,
         bipagens,
+        ajustes,
         filtros: {
           dataDe: estado.dataDe,
           dataAte: estado.dataAte,

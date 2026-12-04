@@ -301,10 +301,12 @@ const Dashboard = (() => {
         const inv = invsElegiveis[i];
         const prods = await DB.getAll('produtos', 'inventarioId', inv.id);
         const bips = await DB.getAll('bipagens', 'inventarioId', inv.id);
+        const ajustes = await DB.getAll('ajustesContagem', 'inventarioId', inv.id);
         totalProdutosBrutos += prods.length;
         const bipsPeriodo = Analise.filtrarBipagensPorPeriodo(bips, dataDe, dataAte, inv.data);
+        const ajustesPeriodo = Analise.filtrarBipagensPorPeriodo(ajustes, dataDe, dataAte, inv.data);
         totalBipagensBrutas += bipsPeriodo.length;
-        const cruzadosInv = Analise.cruzarDados(prods, bipsPeriodo);
+        const cruzadosInv = Analise.cruzarDados(prods, bipsPeriodo, ajustesPeriodo);
         for (let j = 0; j < cruzadosInv.length; j++) {
           acumulado.push(cruzadosInv[j]);
         }
@@ -316,10 +318,12 @@ const Dashboard = (() => {
     } else {
       const prods = await DB.getAll('produtos', 'inventarioId', invAlvo.id);
       const bips = await DB.getAll('bipagens', 'inventarioId', invAlvo.id);
+      const ajustes = await DB.getAll('ajustesContagem', 'inventarioId', invAlvo.id);
       totalProdutosBrutos = prods.length;
 
       const invNoPeriodo = inventarioDentroDoPeriodo(invAlvo, dataDe, dataAte);
       const bipsNoPeriodo = Analise.filtrarBipagensPorPeriodo(bips, dataDe, dataAte, invAlvo.data);
+      const ajustesNoPeriodo = Analise.filtrarBipagensPorPeriodo(ajustes, dataDe, dataAte, invAlvo.data);
 
       if ((dataDe || dataAte) && !invNoPeriodo && bipsNoPeriodo.length === 0) {
         if (infoContexto) {
@@ -335,7 +339,7 @@ const Dashboard = (() => {
       }
 
       totalBipagensBrutas = bipsNoPeriodo.length;
-      dadosBase = Analise.cruzarDados(prods, bipsNoPeriodo);
+      dadosBase = Analise.cruzarDados(prods, bipsNoPeriodo, ajustesNoPeriodo);
 
       if (subtitulo) {
         const stLabel = invAlvo.status === 'aberto' ? 'Aberto' : 'Encerrado (Somente Leitura)';

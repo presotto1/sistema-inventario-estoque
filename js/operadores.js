@@ -377,37 +377,63 @@ const Operadores = (() => {
     const mapaInv = new Map();
     if (inv) mapaInv.set(invIdNum, inv);
 
-    const logsProduto = await db.getAll('logs', 'inv_ean', [invIdNum, eanStr]);
-    const bipsProduto = await db.getAll('bipagens', 'inv_ean', [invIdNum, eanStr]);
+    const [logsProduto, bipsProduto, ajustesProduto] = await Promise.all([
+      db.getAll('logs', 'inv_ean', [invIdNum, eanStr]),
+      db.getAll('bipagens', 'inv_ean', [invIdNum, eanStr]),
+      Promise.resolve().then(() => db.getAll('ajustesContagem', 'inv_ean', [invIdNum, eanStr])).catch(() => [])
+    ]);
 
+    const calcEfetivo = _Analise().calcularQuantidadesEfetivas(bipsProduto, ajustesProduto);
     const eventos = consolidarHistoricoOperacoes(logsProduto, bipsProduto, mapaInv);
 
-    // Resumo de quem participou das leituras ativas deste SKU
+    // Resumo de quem participou das leituras efetivas e ajustes deste SKU
     const resumoPorOperador = new Map();
-    for (let i = 0; i < bipsProduto.length; i++) {
-      const b = bipsProduto[i];
-      const chave = obterChaveOperadorRegistro(b);
-      const exibicao = b.operadorCodigo
-        ? formatarIdentificacaoOperador({ codigo: b.operadorCodigo, nome: b.operadorNome || b.operador })
-        : String(b.operador || '(Sem identificação)');
-      const atual = resumoPorOperador.get(chave) || {
+    const obterResumoOp = (reg) => {
+      const chave = obterChaveOperadorRegistro(reg);
+      if (resumoPorOperador.has(chave)) return resumoPorOperador.get(chave);
+      const exibicao = reg.operadorCodigo
+        ? formatarIdentificacaoOperador({ codigo: reg.operadorCodigo, nome: reg.operadorNome || reg.operador })
+        : String(reg.operadorExibicao || reg.operador || '(Sem identificação)');
+      const novo = {
         chave,
         operadorExibicao: exibicao,
         lancamentos: 0,
-        unidadesAtivas: 0
+        unidadesAtivas: 0,
+        unidadesAjustadas: 0
       };
+      resumoPorOperador.set(chave, novo);
+      return novo;
+    };
+
+    for (let i = 0; i < bipsProduto.length; i++) {
+      const b = bipsProduto[i];
+      const qtd = Number(b.quantidade) || 0;
+      if (!Number.isInteger(qtd) || qtd <= 0) continue;
+      if (calcEfetivo.idsBipagensEstornadas.has(Number(b.id))) continue;
+      const atual = obterResumoOp(b);
       atual.lancamentos += 1;
-      atual.unidadesAtivas += Number(b.quantidade) || 0;
-      resumoPorOperador.set(chave, atual);
+      atual.unidadesAtivas += qtd;
+    }
+
+    for (let i = 0; i < ajustesProduto.length; i++) {
+      const aj = ajustesProduto[i];
+      if (!aj || aj.tipoEvento !== 'AJUSTE_MANUAL') continue;
+      const dif = Number(aj.diferenca) || 0;
+      if (!Number.isInteger(dif) || dif === 0) continue;
+      const atual = obterResumoOp(aj);
+      atual.unidadesAjustadas += dif;
+      atual.unidadesAtivas = Math.max(0, atual.unidadesAtivas + dif);
     }
 
     const qtdRecontagens = eventos.filter(e => e.tipoEvento === 'RECONTAGEM').length;
-    const qtdAlteracoes = eventos.filter(e => e.tipoEvento === 'EDICAO_QUANTIDADE').length;
+    const qtdAlteracoes = eventos.filter(e => e.tipoEvento === 'EDICAO_QUANTIDADE' || e.tipoEvento === 'AJUSTE_MANUAL_QUANTIDADE').length;
     const qtdEstornos = eventos.filter(e => e.tipoEvento === 'ESTORNO_LEITURA').length;
 
     return {
       inventarioId: invIdNum,
       ean: eanStr,
+      qtdBipadaBruta: calcEfetivo.brutoPorEan.get(eanStr) || 0,
+      qtdEfetiva: calcEfetivo.efetivoPorEan.get(eanStr) || 0,
       eventos,
       operadoresAtivosNoItem: [...resumoPorOperador.values()],
       qtdRecontagens,
@@ -422,6 +448,7 @@ const Operadores = (() => {
   function calcularAnaliseGerencialOperadores({
     produtos = [],
     bipagens = [],
+    ajustes = [],
     operadores = [],
     logs = [],
     dataDe = '',
@@ -431,7 +458,9 @@ const Operadores = (() => {
   } = {}) {
     const AnaliseMod = _Analise();
     const bipsPeriodo = AnaliseMod.filtrarBipagensPorPeriodo(bipagens, dataDe, dataAte, dataFallbackInv);
-    const cruzados = AnaliseMod.cruzarDados(produtos, bipsPeriodo);
+    const ajustesPeriodo = AnaliseMod.filtrarBipagensPorPeriodo(ajustes, dataDe, dataAte, dataFallbackInv);
+    const calcEfetivo = AnaliseMod.calcularQuantidadesEfetivas(bipsPeriodo, ajustesPeriodo);
+    const cruzados = AnaliseMod.cruzarDados(produtos, bipsPeriodo, ajustesPeriodo);
 
     const itemPorEan = new Map();
     for (let i = 0; i < cruzados.length; i++) {
@@ -490,6 +519,7 @@ const Operadores = (() => {
       const b = bipsOrdenadas[i];
       const qtd = Number(b.quantidade);
       if (!Number.isFinite(qtd) || !Number.isInteger(qtd) || qtd <= 0) continue;
+      if (calcEfetivo.idsBipagensEstornadas.has(Number(b.id))) continue;
 
       const g = obterOuCriarGrupo(b);
       g.totalLancamentos += 1;
@@ -501,16 +531,28 @@ const Operadores = (() => {
       g.eansContados.add(String(b.ean || ''));
     }
 
-    // Contabiliza edições e estornos auditados em logs no mesmo período
+    // Aplica ajustes manuais do período às métricas de unidades/SKUs por operador
+    for (let i = 0; i < ajustesPeriodo.length; i++) {
+      const aj = ajustesPeriodo[i];
+      if (!aj || aj.tipoEvento !== 'AJUSTE_MANUAL') continue;
+      const dif = Number(aj.diferenca);
+      if (!Number.isFinite(dif) || !Number.isInteger(dif) || dif === 0) continue;
+      const g = obterOuCriarGrupo(aj);
+      g.unidadesContadas = Math.max(0, g.unidadesContadas + dif);
+      g.eansContados.add(String(aj.ean || ''));
+    }
+
+    // Contabiliza edições, ajustes manuais e estornos auditados em logs no mesmo período
     const logsPeriodo = AnaliseMod.filtrarBipagensPorPeriodo(
-      logs.filter(l => !l.teste && (l.tipoEvento === 'EDICAO_QUANTIDADE' || l.tipoEvento === 'ESTORNO_LEITURA')),
+      logs.filter(l => !l.teste && (l.tipoEvento === 'EDICAO_QUANTIDADE' || l.tipoEvento === 'AJUSTE_MANUAL_QUANTIDADE' || l.tipoEvento === 'ESTORNO_LEITURA')),
       dataDe,
-      dataAte
+      dataAte,
+      dataFallbackInv
     );
     for (let i = 0; i < logsPeriodo.length; i++) {
       const l = logsPeriodo[i];
       const g = obterOuCriarGrupo(l);
-      if (l.tipoEvento === 'EDICAO_QUANTIDADE') g.qtdAlteracoes += 1;
+      if (l.tipoEvento === 'EDICAO_QUANTIDADE' || l.tipoEvento === 'AJUSTE_MANUAL_QUANTIDADE') g.qtdAlteracoes += 1;
       if (l.tipoEvento === 'ESTORNO_LEITURA') g.qtdEstornos += 1;
     }
 
@@ -778,12 +820,13 @@ const Operadores = (() => {
     const ativo = await App.obterAtivo();
     const operadores = await listarOperadores();
     const invAlvoId = ativo ? ativo.id : (inventarios[0] ? inventarios[0].id : null);
-    const [bips, logs] = invAlvoId
+    const [bips, logs, ajustes] = invAlvoId
       ? await Promise.all([
           DB.getAll('bipagens', 'inventarioId', invAlvoId),
-          DB.getAll('logs', 'inventarioId', invAlvoId)
+          DB.getAll('logs', 'inventarioId', invAlvoId),
+          Promise.resolve().then(() => DB.getAll('ajustesContagem', 'inventarioId', invAlvoId)).catch(() => [])
         ])
-      : [[], []];
+      : [[], [], []];
 
     // Select de inventários na Análise Gerencial (precisa de um inventário específico ou todos)
     const selGerInv = $('#ger-filtro-inv');
@@ -836,6 +879,12 @@ const Operadores = (() => {
       const chave = obterChaveOperadorRegistro(logs[i]);
       if (!opcoesMap.has(chave)) {
         opcoesMap.set(chave, `${logs[i].operadorExibicao || '(Sem identificação)'} [Histórico]`);
+      }
+    }
+    for (let i = 0; i < ajustes.length; i++) {
+      const chave = obterChaveOperadorRegistro(ajustes[i]);
+      if (!opcoesMap.has(chave)) {
+        opcoesMap.set(chave, `${ajustes[i].operadorExibicao || '(Sem identificação)'} [Histórico]`);
       }
     }
 
@@ -907,10 +956,11 @@ const Operadores = (() => {
     const dataDe = $('#ger-filtro-de') ? $('#ger-filtro-de').value : '';
     const dataAte = $('#ger-filtro-ate') ? $('#ger-filtro-ate').value : '';
 
-    const [invObj, produtos, bipagens, operadores, logs] = await Promise.all([
+    const [invObj, produtos, bipagens, ajustes, operadores, logs] = await Promise.all([
       DB.get('inventarios', invId),
       DB.getAll('produtos', 'inventarioId', invId),
       DB.getAll('bipagens', 'inventarioId', invId),
+      DB.getAll('ajustesContagem', 'inventarioId', invId),
       DB.getAll('operadores'),
       DB.getAll('logs', 'inventarioId', invId)
     ]);
@@ -918,6 +968,7 @@ const Operadores = (() => {
     const metricas = calcularAnaliseGerencialOperadores({
       produtos,
       bipagens,
+      ajustes,
       operadores,
       logs,
       dataDe,
@@ -926,8 +977,14 @@ const Operadores = (() => {
       chaveOperadorFiltro: chaveOp
     });
 
-    // Atualiza cards sintéticos do topo da aba gerencial
-    const totUnidades = metricas.reduce((acc, m) => acc + m.unidadesContadas, 0);
+    // Atualiza cards sintéticos do topo da aba gerencial (usando total efetivo centralizado quando sem filtro de operador)
+    let totUnidades = metricas.reduce((acc, m) => acc + m.unidadesContadas, 0);
+    if (chaveOp === 'TODOS') {
+      const AnaliseMod = _Analise();
+      const bipsPer = AnaliseMod.filtrarBipagensPorPeriodo(bipagens, dataDe, dataAte, invObj ? invObj.data : '');
+      const ajustesPer = AnaliseMod.filtrarBipagensPorPeriodo(ajustes, dataDe, dataAte, invObj ? invObj.data : '');
+      totUnidades = AnaliseMod.calcularQuantidadesEfetivas(bipsPer, ajustesPer).totalUnidadesEfetivas;
+    }
     const totLanc = metricas.reduce((acc, m) => acc + m.totalLancamentos, 0);
     const totRecont = metricas.reduce((acc, m) => acc + m.qtdRecontagens, 0);
 
@@ -1009,6 +1066,7 @@ const Operadores = (() => {
       RECONTAGEM: { txt: 'Recontagem', cls: 'SOBRA' },
       CADASTRO_AVULSO: { txt: 'Item Avulso', cls: 'NAO_CADASTRADO' },
       EDICAO_QUANTIDADE: { txt: 'Alteração Qtd', cls: 'SOBRA' },
+      AJUSTE_MANUAL_QUANTIDADE: { txt: 'Ajuste Manual', cls: 'SOBRA' },
       ESTORNO_LEITURA: { txt: 'Estorno / Exclusão', cls: 'FALTA' },
       SIMULACAO_LOTE: { txt: 'Carga Simulada', cls: 'NAO_CONTADO' },
       REGISTRO_LEGADO: { txt: 'Contagem (Legado)', cls: 'NAO_CONTADO' }
@@ -1018,7 +1076,7 @@ const Operadores = (() => {
   }
 
   function formatarTransicaoValores(ev) {
-    if (ev.tipoEvento === 'EDICAO_QUANTIDADE') {
+    if (ev.tipoEvento === 'EDICAO_QUANTIDADE' || ev.tipoEvento === 'AJUSTE_MANUAL_QUANTIDADE') {
       return `<span class="muted">${fmtNum(ev.qtdLancamentoAnterior)}</span> → <strong>${fmtNum(ev.qtdLancamentoNovo)}</strong>`;
     }
     if (ev.tipoEvento === 'ESTORNO_LEITURA') {

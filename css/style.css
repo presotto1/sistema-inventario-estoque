@@ -1985,3 +1985,123 @@ textarea:focus {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ==========================================================================
+   PAINEL ANALÍTICO DE CONTAGEM (PRODUTOS CONTADOS)
+   ========================================================================== */
+.analitico-controles {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) minmax(170px, 1fr) minmax(200px, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+  align-items: end;
+}
+
+.analitico-controles label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.analitico-controles input,
+.analitico-controles select {
+  width: 100%;
+}
+
+.modal-box-largo {
+  max-width: 880px;
+  width: 95%;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.detalhe-prod-resumo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  background: #141414;
+  border: 1px solid var(--bd);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.detalhe-prod-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.detalhe-kpi-box {
+  background: #141414;
+  border: 1px solid var(--bd);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.detalhe-kpi-box span {
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.detalhe-kpi-box strong {
+  font-size: 16px;
+}
+
+.detalhe-form-ajuste {
+  background: #121212;
+  border: 1px solid var(--bd);
+  padding: 12px;
+}
+
+.detalhe-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.detalhe-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.badge-ajuste-sim {
+  display: inline-block;
+  padding: 2px 6px;
+  font-size: 11px;
+  border: 1px solid var(--warn);
+  color: var(--warn);
+  background: rgba(255, 193, 7, 0.08);
+}
+
+.badge-estorno-sim {
+  display: inline-block;
+  padding: 2px 6px;
+  font-size: 11px;
+  border: 1px solid var(--err);
+  color: var(--err);
+  background: rgba(255, 82, 82, 0.08);
+}
+
+@media (max-width: 900px) {
+  .analitico-controles {
+    grid-template-columns: 1fr;
+  }
+  .detalhe-prod-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .detalhe-prod-resumo,
+  .detalhe-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

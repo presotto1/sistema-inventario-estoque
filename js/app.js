@@ -53,6 +53,7 @@ const App = (() => {
 
   async function excluirInventario(id) {
     await DB.deleteWhere('bipagens', 'inventarioId', id);
+    await DB.deleteWhere('ajustesContagem', 'inventarioId', id);
     await DB.deleteWhere('produtos', 'inventarioId', id);
     await DB.deleteWhere('logs', 'inventarioId', id);
     await DB.deleteWhere('vinculosEndereco', 'inventarioId', id);
@@ -296,8 +297,8 @@ const App = (() => {
       }
     }
 
-    // As stores logs, operadores e endereçamento são opcionais para manter compatibilidade com backups v1/v2 legados
-    const storesOpcionais = ['logs', 'operadores', 'enderecos', 'vinculosEndereco', 'enderecosInventario'];
+    // As stores logs, operadores, endereçamento e ajustesContagem são opcionais para manter compatibilidade com backups v1/v2/v3 legados
+    const storesOpcionais = ['logs', 'operadores', 'enderecos', 'vinculosEndereco', 'enderecosInventario', 'ajustesContagem'];
     for (const stOpt of storesOpcionais) {
       if (dados[stOpt] !== undefined && !Array.isArray(dados[stOpt])) {
         throw new Error(`Arquivo corrompido: tabela "${stOpt}" deve ser uma lista.`);
@@ -436,6 +437,57 @@ const App = (() => {
       escoposUnicosVistos.add(chEsc);
     }
 
+    // 7. Validação de ajustes e estornos de contagem (se houver)
+    const mapaBipagensPorId = new Map(dados.bipagens.map(b => [b.id, b]));
+    const idsAjustesVistos = new Set();
+    const estornosBipVistos = new Set();
+    for (let i = 0; i < dados.ajustesContagem.length; i++) {
+      const aj = dados.ajustesContagem[i];
+      if (typeof aj.id !== 'number' || !Number.isFinite(aj.id)) {
+        throw new Error(`Ajuste de contagem na posição ${i + 1} possui ID numérico inválido.`);
+      }
+      if (idsAjustesVistos.has(aj.id)) {
+        throw new Error(`Ajuste de contagem duplicado no backup (ID ${aj.id}).`);
+      }
+      idsAjustesVistos.add(aj.id);
+      if (!idsInventarios.has(aj.inventarioId)) {
+        throw new Error(`Ajuste de contagem na posição ${i + 1} aponta para inventário inexistente (ID ${aj.inventarioId}).`);
+      }
+      if (!aj.ean || typeof aj.ean !== 'string' || !aj.ean.trim()) {
+        throw new Error(`Ajuste de contagem na posição ${i + 1} possui EAN vazio ou inválido.`);
+      }
+      if (aj.tipoEvento !== 'AJUSTE_MANUAL' && aj.tipoEvento !== 'ESTORNO_BIPAGEM') {
+        throw new Error(`Ajuste de contagem na posição ${i + 1} possui tipoEvento inválido: "${aj.tipoEvento}".`);
+      }
+      if (typeof aj.diferenca !== 'number' || !Number.isInteger(aj.diferenca) || aj.diferenca === 0) {
+        throw new Error(`Ajuste de contagem na posição ${i + 1} possui diferença inválida.`);
+      }
+      if (aj.tipoEvento === 'ESTORNO_BIPAGEM') {
+        const bipOrigId = aj.bipagemOriginalId;
+        const bipOrig = typeof bipOrigId === 'number' ? mapaBipagensPorId.get(bipOrigId) : null;
+        if (!bipOrig) {
+          throw new Error(`Estorno na posição ${i + 1} aponta para bipagem original inexistente (ID ${bipOrigId}).`);
+        }
+        if (bipOrig.inventarioId !== aj.inventarioId || String(bipOrig.ean ?? '') !== String(aj.ean ?? '')) {
+          throw new Error(`Estorno na posição ${i + 1} diverge do inventário ou EAN da bipagem original (ID ${bipOrigId}).`);
+        }
+        const qtdOrig = Number(bipOrig.quantidade) || 0;
+        if (qtdOrig > 0 && aj.diferenca !== -qtdOrig) {
+          throw new Error(`Estorno na posição ${i + 1} possui diferença (${aj.diferenca}) incompatível com a bipagem original (-${qtdOrig}).`);
+        }
+        if (estornosBipVistos.has(bipOrigId)) {
+          throw new Error(`Estorno duplicado no backup para a bipagem ID ${bipOrigId}.`);
+        }
+        estornosBipVistos.add(bipOrigId);
+        aj.estornoBipagemId = bipOrigId;
+      } else {
+        delete aj.estornoBipagemId;
+      }
+      if (aj.enderecoId !== null && aj.enderecoId !== undefined && !idsEnderecos.has(aj.enderecoId)) {
+        throw new Error(`Ajuste de contagem na posição ${i + 1} aponta para endereço inexistente (ID ${aj.enderecoId}).`);
+      }
+    }
+
     return true;
   }
 
@@ -444,11 +496,12 @@ const App = (() => {
       toast('Preparando backup completo...');
       const backup = {
         versao: 1,
-        versaoSchema: DB.VERSAO || 3,
+        versaoSchema: DB.VERSAO || 4,
         exportadoEm: new Date().toISOString(),
         inventarios: await DB.getAll('inventarios'),
         produtos: await DB.getAll('produtos'),
         bipagens: await DB.getAll('bipagens'),
+        ajustesContagem: await DB.getAll('ajustesContagem'),
         configuracoes: await DB.getAll('configuracoes'),
         operadores: await DB.getAll('operadores'),
         enderecos: await DB.getAll('enderecos'),
@@ -483,6 +536,7 @@ const App = (() => {
       'inventarios',
       'produtos',
       'bipagens',
+      'ajustesContagem',
       'configuracoes',
       'operadores',
       'enderecos',
@@ -508,6 +562,7 @@ const App = (() => {
         inventarios: await DB.getAll('inventarios'),
         produtos: await DB.getAll('produtos'),
         bipagens: await DB.getAll('bipagens'),
+        ajustesContagem: await DB.getAll('ajustesContagem'),
         configuracoes: await DB.getAll('configuracoes'),
         operadores: await DB.getAll('operadores'),
         enderecos: await DB.getAll('enderecos'),
@@ -516,29 +571,31 @@ const App = (() => {
         logs: await DB.getAll('logs')
       };
 
-      // b) Limpa todas as tabelas em transação única atômica
-      await DB.clearMany(storesParaLimpar);
-      bancoLimpo = true;
+      // b) Substituição atômica em transação única (quando suportado por DB.replaceAllStores)
+      const mapaRestauracao = {
+        inventarios: dados.inventarios || [],
+        produtos: dados.produtos || [],
+        bipagens: dados.bipagens || [],
+        ajustesContagem: dados.ajustesContagem || [],
+        configuracoes: dados.configuracoes || [],
+        operadores: dados.operadores || [],
+        enderecos: dados.enderecos || [],
+        vinculosEndereco: dados.vinculosEndereco || [],
+        enderecosInventario: dados.enderecosInventario || [],
+        logs: dados.logs || []
+      };
 
-      // Grava todos os dados do backup
-      await DB.addMany('inventarios', dados.inventarios);
-      await DB.addMany('produtos', dados.produtos);
-      await DB.addMany('bipagens', dados.bipagens);
-      await DB.addMany('configuracoes', dados.configuracoes);
-      if (dados.operadores && dados.operadores.length > 0) {
-        await DB.addMany('operadores', dados.operadores);
-      }
-      if (dados.enderecos && dados.enderecos.length > 0) {
-        await DB.addMany('enderecos', dados.enderecos);
-      }
-      if (dados.vinculosEndereco && dados.vinculosEndereco.length > 0) {
-        await DB.addMany('vinculosEndereco', dados.vinculosEndereco);
-      }
-      if (dados.enderecosInventario && dados.enderecosInventario.length > 0) {
-        await DB.addMany('enderecosInventario', dados.enderecosInventario);
-      }
-      if (dados.logs && dados.logs.length > 0) {
-        await DB.addMany('logs', dados.logs);
+      if (typeof DB.replaceAllStores === 'function') {
+        await DB.replaceAllStores(mapaRestauracao);
+      } else {
+        await DB.clearMany(storesParaLimpar);
+        bancoLimpo = true;
+        for (let s = 0; s < storesParaLimpar.length; s++) {
+          const nomeStore = storesParaLimpar[s];
+          if (mapaRestauracao[nomeStore].length > 0) {
+            await DB.addMany(nomeStore, mapaRestauracao[nomeStore]);
+          }
+        }
       }
 
       if (typeof Comparativo !== 'undefined' && typeof Comparativo.resetarEstadoSelecao === 'function') {
@@ -561,6 +618,7 @@ const App = (() => {
           await DB.addMany('inventarios', estadoAnterior.inventarios);
           await DB.addMany('produtos', estadoAnterior.produtos);
           await DB.addMany('bipagens', estadoAnterior.bipagens);
+          await DB.addMany('ajustesContagem', estadoAnterior.ajustesContagem);
           await DB.addMany('configuracoes', estadoAnterior.configuracoes);
           await DB.addMany('operadores', estadoAnterior.operadores);
           await DB.addMany('enderecos', estadoAnterior.enderecos);

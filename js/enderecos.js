@@ -1,6 +1,7 @@
 /* Módulo de Endereçamento Físico de Estoque (WMS / CD / Almoxarifado). Expõe o objeto global Enderecos. */
 const Enderecos = (() => {
   const _UI = typeof UI !== 'undefined' ? UI : require('./ui.js');
+  const _Analise = () => (typeof Analise !== 'undefined' ? Analise : require('./analise.js'));
   const _DB = (dbRef) => dbRef || (typeof DB !== 'undefined' ? DB : null);
 
   const { $, $$, esc, toast, fmtNum, fmtMoeda, debounce, normalizarEan, normalizarCodigo, sanitizarCelulaExcel } = _UI;
@@ -859,6 +860,7 @@ const Enderecos = (() => {
   function analisarInventarioPorEndereco({
     produtos = [],
     bipagens = [],
+    ajustes = [],
     enderecos = [],
     vinculos = [],
     escopoRegistros = []
@@ -915,38 +917,52 @@ const Enderecos = (() => {
 
     const idsNoEscopo = new Set(enderecosEscopo.map(e => Number(e.id)));
 
-    // Consolida bipagens válidas por (enderecoId ou local avulso) e por EAN
-    const contagensEndEan = new Map(); // endId -> Map(ean -> qtd)
-    const contagensTotalEan = new Map(); // ean -> qtd total no inventário
-    const contagensForaCadastroEnd = []; // bipagens em código de local não cadastrado como endereço estruturado
+    // Consolida bipagens originais + ajustes/estornos usando o cálculo centralizado
+    const calcEfetivo = _Analise().calcularQuantidadesEfetivas(bipagens, ajustes);
+    const contagensEndEan = new Map(); // endId -> Map(ean -> qtd efetiva)
+    const contagensTotalEan = new Map(calcEfetivo.efetivoPorEan); // ean -> qtd efetiva total no inventário
+    const contagensForaCadastroEnd = []; // lançamentos em código de local não cadastrado como endereço estruturado
 
-    for (let i = 0; i < bipagens.length; i++) {
-      const b = bipagens[i];
-      const qtd = Number(b.quantidade);
-      if (!Number.isFinite(qtd) || !Number.isInteger(qtd) || qtd <= 0) continue;
-
-      const ean = String(b.ean ?? '');
-      contagensTotalEan.set(ean, (contagensTotalEan.get(ean) || 0) + qtd);
-
+    const aplicarLancamentoPosicional = (ean, delta, enderecoIdVal, localVal) => {
+      if (!delta) return;
       let endResolvido = null;
-      if (b.enderecoId && mapaEndPorId.has(Number(b.enderecoId))) {
-        endResolvido = mapaEndPorId.get(Number(b.enderecoId));
-      } else if (b.local && b.local !== '-') {
-        endResolvido = mapaEndPorCodigo.get(normalizarCodigoEndereco(b.local)) || null;
+      if (enderecoIdVal && mapaEndPorId.has(Number(enderecoIdVal))) {
+        endResolvido = mapaEndPorId.get(Number(enderecoIdVal));
+      } else if (localVal && localVal !== '-') {
+        endResolvido = mapaEndPorCodigo.get(normalizarCodigoEndereco(localVal)) || null;
       }
 
       if (endResolvido) {
         const eid = Number(endResolvido.id);
         if (!contagensEndEan.has(eid)) contagensEndEan.set(eid, new Map());
         const m = contagensEndEan.get(eid);
-        m.set(ean, (m.get(ean) || 0) + qtd);
-      } else if (b.local && b.local !== '-') {
+        const novo = (m.get(ean) || 0) + delta;
+        if (novo > 0) m.set(ean, novo);
+        else m.delete(ean);
+      } else if (localVal && localVal !== '-') {
         contagensForaCadastroEnd.push({
           ean,
-          localInformado: String(b.local).trim().toUpperCase(),
-          quantidade: qtd
+          localInformado: String(localVal).trim().toUpperCase(),
+          quantidade: delta
         });
       }
+    };
+
+    for (let i = 0; i < bipagens.length; i++) {
+      const b = bipagens[i];
+      const qtd = Number(b.quantidade);
+      if (!Number.isFinite(qtd) || !Number.isInteger(qtd) || qtd <= 0) continue;
+      if (calcEfetivo.idsBipagensEstornadas.has(Number(b.id))) continue;
+      aplicarLancamentoPosicional(String(b.ean ?? ''), qtd, b.enderecoId, b.local);
+    }
+
+    const listaAjustes = Array.isArray(ajustes) ? ajustes : [];
+    for (let i = 0; i < listaAjustes.length; i++) {
+      const aj = listaAjustes[i];
+      if (!aj || aj.tipoEvento !== 'AJUSTE_MANUAL') continue;
+      const dif = Number(aj.diferenca);
+      if (!Number.isFinite(dif) || !Number.isInteger(dif) || dif === 0) continue;
+      aplicarLancamentoPosicional(String(aj.ean ?? ''), dif, aj.enderecoId, aj.local);
     }
 
     // 1. Produtos sem localização cadastrada e SKUs com múltiplos endereços
@@ -1206,6 +1222,7 @@ const Enderecos = (() => {
       gruposLivre.set(ch, (gruposLivre.get(ch) || 0) + c.quantidade);
     }
     for (const [ch, qtdLida] of gruposLivre.entries()) {
+      if (qtdLida <= 0) continue;
       const [ean, locLivre] = ch.split('|');
       const vincsOriginais = vinculosPorEan.get(ean) || [];
       if (vincsOriginais.length > 0) {
@@ -1309,9 +1326,10 @@ const Enderecos = (() => {
       return analisarInventarioPorEndereco({});
     }
     const invId = Number(inventarioId);
-    const [produtos, bipagens, enderecos, vinculos, escopoRegistros] = await Promise.all([
+    const [produtos, bipagens, ajustes, enderecos, vinculos, escopoRegistros] = await Promise.all([
       db.getAll('produtos', 'inventarioId', invId),
       db.getAll('bipagens', 'inventarioId', invId),
+      Promise.resolve().then(() => db.getAll('ajustesContagem', 'inventarioId', invId)).catch(() => []),
       db.getAll('enderecos'),
       db.getAll('vinculosEndereco', 'inventarioId', invId),
       db.getAll('enderecosInventario', 'inventarioId', invId)
@@ -1320,6 +1338,7 @@ const Enderecos = (() => {
     return analisarInventarioPorEndereco({
       produtos,
       bipagens,
+      ajustes,
       enderecos,
       vinculos,
       escopoRegistros

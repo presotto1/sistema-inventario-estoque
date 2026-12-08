@@ -34,23 +34,38 @@ Este sistema resolve essas dores oferecendo:
 
 ## 🖼️ Screenshots
 
-### 1. Tela Inicial e Gestão de Ciclos
-![Tela Inicial e Gestão de Ciclos](img/Inicio.inventario.foco.jpg)
+### 1. Dashboard Executivo e Gestão de Ciclos
+![Dashboard Executivo e Gestão de Ciclos](img/01_dashboard_executivo.png)
 
 ### 2. Importação e Validação de Planilhas
-![Importação e Validação de Planilhas](img/importacao.jpg)
+![Importação e Validação de Planilhas](img/02_importacao.png)
 
 ### 3. Contagem Física por Código de Barras
-![Contagem Física por Código de Barras](img/contagem.jpg)
+![Contagem Física por Código de Barras](img/03_contagem.png)
 
-### 4. Análise de Divergências, Acuracidade e Curva ABC
-![Análise de Divergências, Acuracidade e Curva ABC](img/Analise%20de%20Divergencias.jpg)
+### 4. Painel Analítico — Produtos Contados
+![Painel Analítico de Produtos Contados](img/04_produtos_contados.png)
 
-### 5. Exportação de Relatórios Executivos
-![Exportação de Relatórios Executivos](img/Relatorios.jpg)
+### 5. Correção Manual de Quantidade e Histórico de Auditoria
+![Modal de Ajuste Manual e Histórico de Auditoria](img/05_modal_ajuste_historico.png)
 
-### 6. Backup, Restauração e Teste de Carga
-![Backup, Restauração e Teste de Carga](img/Configs.backup.jpg)
+### 6. Endereçamento Físico (WMS)
+![Endereçamento Físico WMS](img/06_enderecamento.png)
+
+### 7. Operadores e Rastreabilidade
+![Operadores e Rastreabilidade](img/07_operadores.png)
+
+### 8. Análise de Divergências, Acuracidade e Curva ABC
+![Análise de Divergências, Acuracidade e Curva ABC](img/08_divergencias.png)
+
+### 9. Histórico Comparativo de Inventários
+![Histórico Comparativo de Inventários](img/09_historico_comparativo.png)
+
+### 10. Central de Relatórios Executivos (PDF A4 e Excel)
+![Central de Relatórios Executivos](img/10_relatorios.png)
+
+### 11. Configurações, Backup Atômico e Teste de Carga
+![Configurações, Backup e Teste de Carga](img/11_configuracoes.png)
 
 ---
 

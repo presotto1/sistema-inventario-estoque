@@ -1772,8 +1772,9 @@ const Contagem = (() => {
   async function carregarUltimasBipagens() {
     if (!inventarioAtivo) return;
 
-    const todasRecentes = await DB.getLast('bipagens', 'inventarioId', inventarioAtivo.id, 60);
-    const ultimas20 = todasRecentes.filter(b => !cacheIdsBipagensEstornadas.has(Number(b.id))).slice(0, 20);
+    const filtroAtiva = (b) => !cacheIdsBipagensEstornadas.has(Number(b.id));
+    const todasRecentes = await DB.getLast('bipagens', 'inventarioId', inventarioAtivo.id, 20, filtroAtiva);
+    const ultimas20 = todasRecentes.filter(filtroAtiva).slice(0, 20);
     const tbody = $('#tbody-bipagens');
     const btnDesfazer = $('#btn-desfazer');
 

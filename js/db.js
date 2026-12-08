@@ -202,8 +202,8 @@ const DB = (() => {
     return promessa(origem(st, indice).get(consulta));
   }
 
-  /* getLast(nome, indice, consulta, limite): busca os últimos N registros via cursor reverso O(limite) */
-  async function getLast(nome, indice, consulta, limite = 20) {
+  /* getLast(nome, indice, consulta, limite, filtroFn): busca os últimos N registros (com filtro opcional) via cursor reverso */
+  async function getLast(nome, indice, consulta, limite = 20, filtroFn = null) {
     const db = await abrir();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(nome, 'readonly');
@@ -216,8 +216,14 @@ const DB = (() => {
       req.onsuccess = (e) => {
         const cursor = e.target.result;
         if (cursor && resultado.length < limite) {
-          resultado.push(cursor.value);
-          cursor.continue();
+          if (!filtroFn || filtroFn(cursor.value)) {
+            resultado.push(cursor.value);
+          }
+          if (resultado.length < limite) {
+            cursor.continue();
+          } else {
+            resolve(resultado);
+          }
         } else {
           resolve(resultado);
         }

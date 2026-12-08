@@ -106,8 +106,9 @@
 - **Descrição:** Em `js/enderecos.js:1935`, `catalogados.slice(0, 1500)` limita o `<select>` de produtos a 1.500 opções sem qualquer aviso ou busca server/indexada. Em um inventário de 50.000 produtos, **48.500 SKUs ficam inacessíveis** para vinculação manual. Da mesma forma, várias tabelas em `enderecos.js` e `comparativo.js` aplicam `.slice(0, 200/250/300)` sem paginação nem mensagem indicando registros ocultos.
 - **Mitigação:** Substituir o `<select>` gigante por um campo de busca/autocomplete por EAN/SKU (usando índice `inv_ean`/`inv_codigo`) e adicionar paginação ou aviso explícito de truncamento nas tabelas limitadas.
 
-#### [ALTO-07] `carregarUltimasBipagens` busca apenas os últimos 60 registros — quebra após 60 estornos consecutivos
-- **Local:** `js/contagem.js:1738-1748`.
+#### [ALTO-07] ~~`carregarUltimasBipagens` busca apenas os últimos 60 registros — quebra após 60 estornos consecutivos~~ ✅ **CORRIGIDO**
+- **Local:** `js/db.js:205-233`, `js/contagem.js:1772-1778`.
+- **Status:** Corrigido na branch `correcoes-auditoria` (`DB.getLast` agora aceita um predicado opcional `filtroFn` e percorre o cursor reverso até reunir `limite` registros ativos ou chegar ao início do store; `carregarUltimasBipagens` usa o filtro de bipagens não estornadas com `limite = 20`; testes em `tests/alto07_ultimas_bipagens.test.js`).
 - **Descrição:** `DB.getLast('bipagens', 'inventarioId', inventarioAtivo.id, 60)` recupera apenas os 60 registros mais recentes e depois filtra `!cacheIdsBipagensEstornadas.has(b.id)`.
 - **Impacto:** Se existirem mais de 60 bipagens estornadas no topo do histórico (ex.: erro de leitura em lote seguido de estornos), a tela exibe `"Nenhuma bipagem ativa registrada neste inventário"` e esconde `#btn-desfazer`, embora existam centenas de bipagens ativas anteriores.
 - **Mitigação:** Passar um predicado de filtro para `DB.getLast` (ex.: `DB.getLastFiltrado(..., filtroFn, 20)`) que continue percorrendo o cursor reverso até coletar 20 registros ativos ou atingir o início do store.

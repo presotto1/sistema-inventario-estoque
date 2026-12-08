@@ -22,10 +22,48 @@
 
 ### Contagem de Achados por Severidade
 
-- 🔴 **Crítico:** 3 achados
-- 🟠 **Alto:** 12 achados
-- 🟡 **Médio:** 16 achados
-- 🔵 **Baixo:** 10 achados
+- 🔴 **Crítico:** 3 achados (**1 corrigido**, 2 pendentes)
+- 🟠 **Alto:** 12 achados (**6 corrigidos**, 6 pendentes)
+- 🟡 **Médio:** 16 achados (**1 corrigido**, 15 pendentes)
+- 🔵 **Baixo:** 10 achados (**0 corrigidos**, 10 pendentes)
+- **Total:** 41 achados (**8 corrigidos** na branch `correcoes-auditoria`, **33 pendentes**)
+
+### Tabela de Status (Corrigido / Pendente)
+
+| ID | Severidade | Resumo do Achado | Status | Commit |
+| :--- | :---: | :--- | :---: | :---: |
+| `CRIT-01` | 🔴 Crítico | SheetJS `0.18.5` com CVEs conhecidos | ⏳ Pendente | — |
+| `CRIT-02` | 🔴 Crítico | Ausência de CSP e padrões incompatíveis com CSP estrita | ⏳ Pendente | — |
+| `CRIT-03` | 🔴 Crítico | Perda silenciosa da fila de bipagens em caso de erro individual | ✅ **Corrigido** | `3b7a384` |
+| `ALTO-01` | 🟠 Alto | Escritas IndexedDB resolvem em `req.onsuccess` em vez de `tx.oncomplete` | ✅ **Corrigido** | `a6856f8` |
+| `ALTO-02` | 🟠 Alto | Trava de concorrência assimétrica entre fila e ajustes/estornos | ✅ **Corrigido** | `05f7722` |
+| `ALTO-03` | 🟠 Alto | `DB.replaceAllStores` com pico duplo de RAM na restauração | ⏳ Pendente | — |
+| `ALTO-04` | 🟠 Alto | Substituição na importação não-atômica e `DB.delete` 1-em-1 | ✅ **Corrigido** | `f20b147` |
+| `ALTO-05` | 🟠 Alto | `excluirInventario` em 7 transações separadas sem atomicidade | ✅ **Corrigido** | `fd30982` |
+| `ALTO-06` | 🟠 Alto | Catálogo truncado em 1.500 no seletor e tabelas cortadas sem aviso | ✅ **Corrigido** | `6ba0281` |
+| `ALTO-07` | 🟠 Alto | `carregarUltimasBipagens` quebra após 60 estornos consecutivos | ✅ **Corrigido** | `a8bbcfd` |
+| `ALTO-08` | 🟠 Alto | Sem validação de tamanho máximo / assinatura no upload | ⏳ Pendente | — |
+| `ALTO-09` | 🟠 Alto | Injeção de string CSS em `@page` no relatório de impressão | ⏳ Pendente | — |
+| `ALTO-10` | 🟠 Alto | `sanitizarCelulaExcel` incompleta para `\n` e `\|` (DDE) | ⏳ Pendente | — |
+| `ALTO-11` | 🟠 Alto | Zero testes E2E em navegador real (Playwright) | ⏳ Pendente | — |
+| `ALTO-12` | 🟠 Alto | Ausência de CI/CD, linter e padronização de código/EOL | ⏳ Pendente | — |
+| `MED-01` | 🟡 Médio | `DB.abrir()` sem singleton de Promise em andamento | ⏳ Pendente | — |
+| `MED-02` | 🟡 Médio | Listeners `async` sem `try/catch` e sem handler `unhandledrejection` | ⏳ Pendente | — |
+| `MED-03` | 🟡 Médio | Precisão de ponto flutuante (IEEE-754) em cálculos monetários | ✅ **Corrigido** | `7f962e4` |
+| `MED-04` | 🟡 Médio | `salvarItemManual` não invalida `analiticoListaCacheLoaded` | ⏳ Pendente | — |
+| `MED-05` | 🟡 Médio | Código morto `#modal-editar-bipagem` e `salvarEdicaoBipagem` | ⏳ Pendente | — |
+| `MED-06` | 🟡 Médio | Retenção de grandes arrays em memória ao trocar de tela | ⏳ Pendente | — |
+| `MED-07` | 🟡 Médio | Filtro de período dessincroniza bipagens e estornos em dias distintos | ⏳ Pendente | — |
+| `MED-08` | 🟡 Médio | Arquitetura monolítica com arquivos > 2.400 linhas | ⏳ Pendente | — |
+| `MED-09` | 🟡 Médio | Duplicação de motores de exportação PDF/Excel e helpers | ⏳ Pendente | — |
+| `MED-10` | 🟡 Médio | Acessibilidade insuficiente em modais (`role="dialog"`, `Escape`) | ⏳ Pendente | — |
+| `MED-11` | 🟡 Médio | Usabilidade em celular e coletor RF (`inputmode`, `confirm`/`alert`) | ⏳ Pendente | — |
+| `MED-12` | 🟡 Médio | Inconsistências entre `README.md` e o código atual | ⏳ Pendente | — |
+| `MED-13` | 🟡 Médio | Ausência de PWA (`manifest.json` + Service Worker) offline HTTPS | ⏳ Pendente | — |
+| `MED-14` | 🟡 Médio | `simularContagemArquivo` carrega todo o `.txt` em RAM | ⏳ Pendente | — |
+| `MED-15` | 🟡 Médio | Falta de seleção de aba na importação de planilhas `.xlsx` | ⏳ Pendente | — |
+| `MED-16` | 🟡 Médio | `comparativo.js` carrega todos os inventários ao abrir a tela | ⏳ Pendente | — |
+| `BAIXO-01` a `BAIXO-10` | 🔵 Baixo | Melhorias incrementais de UX, DX, acessibilidade e limpeza | ⏳ Pendente | — |
 
 ---
 

@@ -878,7 +878,10 @@ const Contagem = (() => {
   function enfileirarBipagem(ean) {
     filaLeitura.push(ean);
     if (!processandoFila) {
-      drenarFilaLeitura();
+      drenarFilaLeitura().catch((err) => {
+        console.error('Erro inesperado na fila de bipagem:', err);
+        toast('Erro inesperado na fila de bipagem: ' + ((err && err.message) || 'falha desconhecida'), true);
+      });
     }
   }
 
@@ -887,7 +890,13 @@ const Contagem = (() => {
     try {
       while (filaLeitura.length > 0) {
         const ean = filaLeitura.shift();
-        await processarBipagem(ean);
+        try {
+          await processarBipagem(ean);
+        } catch (err) {
+          console.error(`Erro ao processar bipagem do EAN "${ean}":`, err);
+          somErro();
+          toast(`Erro ao registrar bipagem do EAN "${ean}": ${(err && err.message) || 'falha inesperada'}`, true);
+        }
       }
     } finally {
       processandoFila = false;

@@ -157,8 +157,9 @@
 - **Descrição:** Handlers `addEventListener(..., async () => { ... })` sem `try/catch` silenciam erros em rejeições não tratadas (sem feedback visual `toast` ao usuário).
 - **Mitigação:** Envolver handlers `async` em helper `comErroTratado(fn)` e registrar `window.addEventListener('unhandledrejection', ...)` para exibir erro amigável e logar no console.
 
-#### [MED-03] Precisão de ponto flutuante (IEEE-754) em cálculos monetários
-- **Local:** `js/analise.js:319, 419-420, 457-463`, `js/comparativo.js:212, 389, 414-415`, `js/operadores.js:595-596`, `js/relatorios.js:37`.
+#### [MED-03] ~~Precisão de ponto flutuante (IEEE-754) em cálculos monetários~~ ✅ **CORRIGIDO**
+- **Local:** `js/ui.js:110-120`, `js/analise.js:319, 399-470, 514-516, 626, 680-683`, `js/comparativo.js:212, 248, 389, 414-415`, `js/operadores.js:590-591`, `js/relatorios.js:39-41`.
+- **Status:** Corrigido na branch `correcoes-auditoria` (criado helper único `UI.arredondarCentavos` em `js/ui.js` sem erro binário IEEE-754 — ex.: `1.005 -> 1.01`, `-1.005 -> -1.01` — aplicado em todos os cálculos monetários de `js/analise.js`, `js/comparativo.js`, `js/operadores.js` e `js/relatorios.js`, com acumulação em centavos inteiros em `calcularResumo`; gabarito oficial preservado 100%; testes em `tests/med03_arredondamento_centavos.test.js`).
 - **Descrição:** O código usa `Math.round(valor * 100) / 100` em dezenas de pontos. Em JavaScript IEEE-754, valores como `1.005 * 100` resultam em `100.49999999999999` → arredondado para `1.00` em vez de `1.01`. Além disso, `valorTotalEstoque` soma `qtd * custo` em float sem arredondamento por item, enquanto `totalFaltaVal` soma `difValor` já arredondados por item, podendo gerar discrepância de R$ 0,01–0,05 em grandes volumes.
 - **Mitigação:** Centralizar aritmética monetária em centavos inteiros (`Math.round((v + Number.EPSILON) * 100)` ou `arredondarCentavos` único em `UI`/`Analise`) e operar somatórios em inteiros de centavos antes de dividir por `100`.
 

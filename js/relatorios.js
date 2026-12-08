@@ -6,7 +6,7 @@ const Relatorios = (() => {
   const _Enderecos = () => (typeof Enderecos !== 'undefined' ? Enderecos : require('./enderecos.js'));
   const _DB = (dbRef) => dbRef || (typeof DB !== 'undefined' ? DB : null);
 
-  const { $, $$, esc, toast, fmtNum, fmtMoeda, formatarData, sanitizarCelulaExcel } = _UI;
+  const { $, $$, esc, toast, fmtNum, fmtMoeda, formatarData, sanitizarCelulaExcel, arredondarCentavos } = _UI;
 
   const SECOES_PADRAO = {
     executivo: true,
@@ -37,7 +37,7 @@ const Relatorios = (() => {
      ------------------------------------------------------------------ */
 
   function arred2(n) {
-    return Math.round((Number(n) || 0) * 100) / 100;
+    return arredondarCentavos(n);
   }
 
   function fmtPct(num) {

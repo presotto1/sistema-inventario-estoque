@@ -106,6 +106,18 @@ const UI = (() => {
     return `${d}/${m}/${a}`;
   }
 
+  /* Arredonda valor monetário para centavos sem erro binário IEEE-754 (ex.: 1.005 -> 1.01) */
+  function arredondarCentavos(valor) {
+    const n = Number(valor);
+    if (!Number.isFinite(n) || n === 0) return 0;
+    const sinal = n < 0 ? -1 : 1;
+    const abs = Math.abs(n);
+    const escalado = Number(`${abs}e+2`);
+    const base = Number.isFinite(escalado) ? escalado : abs * 100;
+    const centavos = Math.round(base + Number.EPSILON * Math.max(1, base) * 8);
+    return centavos === 0 ? 0 : (sinal * centavos) / 100;
+  }
+
   const fmtNum = (n) => Number(n || 0).toLocaleString('pt-BR');
 
   const fmtMoeda = (val) => Number(val || 0).toLocaleString('pt-BR', {
@@ -134,6 +146,7 @@ const UI = (() => {
     normalizarEan,
     normalizarCodigo,
     formatarData,
+    arredondarCentavos,
     fmtNum,
     fmtMoeda,
     debounce,
@@ -146,6 +159,7 @@ if (typeof module !== 'undefined') {
     ...UI,
     normalizarEan: UI.normalizarEan,
     normalizarCodigo: UI.normalizarCodigo,
-    sanitizarCelulaExcel: UI.sanitizarCelulaExcel
+    sanitizarCelulaExcel: UI.sanitizarCelulaExcel,
+    arredondarCentavos: UI.arredondarCentavos
   };
 }

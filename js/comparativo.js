@@ -4,7 +4,7 @@ const Comparativo = (() => {
   const _Analise = () => (typeof Analise !== 'undefined' ? Analise : require('./analise.js'));
   const _DB = (dbRef) => dbRef || (typeof DB !== 'undefined' ? DB : null);
 
-  const { $, $$, esc, toast, fmtNum, fmtMoeda, formatarData, debounce } = _UI;
+  const { $, $$, esc, toast, fmtNum, fmtMoeda, formatarData, debounce, arredondarCentavos } = _UI;
 
   const estado = {
     idsSelecionados: new Set(),
@@ -209,7 +209,7 @@ const Comparativo = (() => {
         ? Math.round((acuraciaFinanceira - (Number(ant.acuracidadeFinanceiraPct) || 0)) * 10) / 10
         : null;
       const deltaDivergenciaAbsVal = ant !== null
-        ? Math.round((r.totalDivergenciaAbsVal - ant.totalDivergenciaAbsVal) * 100) / 100
+        ? arredondarCentavos(r.totalDivergenciaAbsVal - ant.totalDivergenciaAbsVal)
         : null;
 
       return {
@@ -245,7 +245,7 @@ const Comparativo = (() => {
       paraData: ultimoCiclo.data,
       deltaFisicaPp: Math.round((ultimoCiclo.acuraciaFisica - primeiroCiclo.acuraciaFisica) * 10) / 10,
       deltaFinanceiraPp: Math.round((ultimoCiclo.acuraciaFinanceira - primeiroCiclo.acuraciaFinanceira) * 10) / 10,
-      deltaDivergenciaAbsVal: Math.round((ultimoCiclo.totalDivergenciaAbsVal - primeiroCiclo.totalDivergenciaAbsVal) * 100) / 100,
+      deltaDivergenciaAbsVal: arredondarCentavos(ultimoCiclo.totalDivergenciaAbsVal - primeiroCiclo.totalDivergenciaAbsVal),
       deltaQtdFaltas: ultimoCiclo.qtdFaltas - primeiroCiclo.qtdFaltas,
       deltaQtdSobras: ultimoCiclo.qtdSobras - primeiroCiclo.qtdSobras
     };
@@ -386,7 +386,7 @@ const Comparativo = (() => {
         statusFinal: itemFim ? itemFim.status : '-',
         difQtdFinal: itemFim ? itemFim.difQtd : null,
         difValorFinal: itemFim ? itemFim.difValor : null,
-        impactoFinanceiroAcumuladoAbs: Math.round(reg.impactoFinanceiroAcumuladoAbs * 100) / 100
+        impactoFinanceiroAcumuladoAbs: arredondarCentavos(reg.impactoFinanceiroAcumuladoAbs)
       });
     }
 
@@ -411,8 +411,8 @@ const Comparativo = (() => {
         qtdOcorrenciasSobra: reg.qtdOcorrenciasSobra,
         unidadesFaltaAcumuladas: reg.unidadesFaltaAcumuladas,
         unidadesSobraAcumuladas: reg.unidadesSobraAcumuladas,
-        impactoFinanceiroAcumuladoAbs: Math.round(reg.impactoFinanceiroAcumuladoAbs * 100) / 100,
-        saldoFinanceiroAcumulado: Math.round(reg.saldoFinanceiroAcumulado * 100) / 100,
+        impactoFinanceiroAcumuladoAbs: arredondarCentavos(reg.impactoFinanceiroAcumuladoAbs),
+        saldoFinanceiroAcumulado: arredondarCentavos(reg.saldoFinanceiroAcumulado),
         ultimaOcorrencia: reg.ultimaOcorrenciaDivergencia
       });
     }

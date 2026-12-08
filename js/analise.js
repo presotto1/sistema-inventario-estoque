@@ -1,6 +1,6 @@
 /* Módulo de Análise, Divergências e Exportação de Relatórios. Expõe o objeto global Analise. */
 const Analise = (() => {
-  const { $, $$, toast, esc, fmtNum, fmtMoeda, debounce, sanitizarCelulaExcel } =
+  const { $, $$, toast, esc, fmtNum, fmtMoeda, debounce, sanitizarCelulaExcel, arredondarCentavos } =
     typeof UI !== 'undefined' ? UI : require('./ui.js');
 
   let inventarioAtivo = null;
@@ -316,7 +316,7 @@ const Analise = (() => {
       const estoque = Number(p.qtdEstoque) || 0;
       const difQtd = contado - estoque;
       const custo = Number(p.custoUnitario) || 0;
-      const difValor = Math.round((difQtd * custo) * 100) / 100;
+      const difValor = arredondarCentavos(difQtd * custo);
       const difPct = estoque > 0 ? (difQtd / estoque) * 100 : (contado > 0 ? 100 : 0);
       const status = classificarStatus(p, contado, estoque, difQtd);
 
@@ -396,21 +396,22 @@ const Analise = (() => {
     let qtdSobraCadastro = 0;
     let qtdNaoCadastrado = 0;
 
+    const paraCentavos = (v) => Math.round(arredondarCentavos(v) * 100);
     let totalFaltaUn = 0;
-    let totalFaltaVal = 0;
+    let totalFaltaCentavos = 0;
     let totalSobraUn = 0;
-    let totalSobraVal = 0;
-    let valorTotalEstoque = 0;
-    let valorTotalContado = 0;
-    let totalDivergenciaAbsVal = 0;
+    let totalSobraCentavos = 0;
+    let valorTotalEstoqueCentavos = 0;
+    let valorTotalContadoCentavos = 0;
+    let totalDivergenciaAbsCentavos = 0;
     let totalUnidadesEstoque = 0;
     let totalUnidadesContadas = 0;
     let totalUnidadesBipadasBrutas = 0;
     let totalProdutosAjustados = 0;
 
-    let qtdA = 0, valA = 0;
-    let qtdB = 0, valB = 0;
-    let qtdC = 0, valC = 0;
+    let qtdA = 0, valACentavos = 0;
+    let qtdB = 0, valBCentavos = 0;
+    let qtdC = 0, valCCentavos = 0;
 
     for (let i = 0; i < dados.length; i++) {
       const d = dados[i];
@@ -420,47 +421,50 @@ const Analise = (() => {
         totalProdutosAjustados++;
       }
 
+      const difValCentavos = paraCentavos(d.difValor);
+      const difAbsCentavos = Math.abs(difValCentavos);
+
       if (d.status !== 'NAO_CADASTRADO') {
         totalCadastrados++;
         if (d.status === 'OK') corretos++;
         if ((Number(d.qtdContada) || 0) > 0) skusInventariados++;
         totalUnidadesEstoque += Number(d.qtdEstoque) || 0;
-        valorTotalEstoque += (Number(d.qtdEstoque) || 0) * (Number(d.custoUnitario) || 0);
-        valorTotalContado += (Number(d.qtdContada) || 0) * (Number(d.custoUnitario) || 0);
-        totalDivergenciaAbsVal += Math.abs(Number(d.difValor) || 0);
+        valorTotalEstoqueCentavos += paraCentavos((Number(d.qtdEstoque) || 0) * (Number(d.custoUnitario) || 0));
+        valorTotalContadoCentavos += paraCentavos((Number(d.qtdContada) || 0) * (Number(d.custoUnitario) || 0));
+        totalDivergenciaAbsCentavos += difAbsCentavos;
       }
 
       if (d.status === 'FALTA' || d.status === 'NAO_CONTADO') {
         if (d.status === 'FALTA') qtdFaltaParcial++;
         else qtdNaoContado++;
         totalFaltaUn += d.difQtd;
-        totalFaltaVal += d.difValor;
+        totalFaltaCentavos += difValCentavos;
       } else if (d.status === 'SOBRA' || d.status === 'NAO_CADASTRADO') {
         if (d.status === 'SOBRA') qtdSobraCadastro++;
         else qtdNaoCadastrado++;
         totalSobraUn += d.difQtd;
-        totalSobraVal += d.difValor;
+        totalSobraCentavos += difValCentavos;
       }
 
       if (d.curvaAbc === 'A') {
         qtdA++;
-        valA += Math.abs(d.difValor);
+        valACentavos += difAbsCentavos;
       } else if (d.curvaAbc === 'B') {
         qtdB++;
-        valB += Math.abs(d.difValor);
+        valBCentavos += difAbsCentavos;
       } else if (d.curvaAbc === 'C') {
         qtdC++;
-        valC += Math.abs(d.difValor);
+        valCCentavos += difAbsCentavos;
       }
     }
 
-    totalFaltaVal = Math.round(totalFaltaVal * 100) / 100;
-    totalSobraVal = Math.round(totalSobraVal * 100) / 100;
-    valorTotalEstoque = Math.round(valorTotalEstoque * 100) / 100;
-    valorTotalContado = Math.round(valorTotalContado * 100) / 100;
-    totalDivergenciaAbsVal = Math.round(totalDivergenciaAbsVal * 100) / 100;
+    const totalFaltaVal = arredondarCentavos(totalFaltaCentavos / 100);
+    const totalSobraVal = arredondarCentavos(totalSobraCentavos / 100);
+    const valorTotalEstoque = arredondarCentavos(valorTotalEstoqueCentavos / 100);
+    const valorTotalContado = arredondarCentavos(valorTotalContadoCentavos / 100);
+    const totalDivergenciaAbsVal = arredondarCentavos(totalDivergenciaAbsCentavos / 100);
     const saldoUn = totalFaltaUn + totalSobraUn;
-    const saldoVal = Math.round((totalFaltaVal + totalSobraVal) * 100) / 100;
+    const saldoVal = arredondarCentavos((totalFaltaCentavos + totalSobraCentavos) / 100);
     const acuraciaPct = totalCadastrados > 0 ? ((corretos / totalCadastrados) * 100).toFixed(1) : '0.0';
     const progressoPct = totalCadastrados > 0
       ? Math.min(100, (skusInventariados / totalCadastrados) * 100).toFixed(1)
@@ -504,9 +508,9 @@ const Analise = (() => {
       saldoUn,
       saldoVal,
       totalDivergentes: qtdFaltasTotal + qtdSobrasTotal,
-      qtdA, valA: Math.round(valA * 100) / 100,
-      qtdB, valB: Math.round(valB * 100) / 100,
-      qtdC, valC: Math.round(valC * 100) / 100
+      qtdA, valA: arredondarCentavos(valACentavos / 100),
+      qtdB, valB: arredondarCentavos(valBCentavos / 100),
+      qtdC, valC: arredondarCentavos(valCCentavos / 100)
     };
   }
 
@@ -616,7 +620,7 @@ const Analise = (() => {
       }));
 
     // 4. Curva ABC das divergências
-    const totalImpactoAbc = Math.round((resumo.valA + resumo.valB + resumo.valC) * 100) / 100;
+    const totalImpactoAbc = arredondarCentavos(resumo.valA + resumo.valB + resumo.valC);
     const pctA = totalImpactoAbc > 0 ? (resumo.valA / totalImpactoAbc) * 100 : 0;
     const pctB = totalImpactoAbc > 0 ? (resumo.valB / totalImpactoAbc) * 100 : 0;
     const pctC = totalImpactoAbc > 0 ? (resumo.valC / totalImpactoAbc) * 100 : 0;
@@ -670,10 +674,10 @@ const Analise = (() => {
     const porCategoria = [...mapaCategorias.values()]
       .map(c => ({
         ...c,
-        impactoAbs: Math.round(c.impactoAbs * 100) / 100,
-        faltaAbsVal: Math.round(c.faltaAbsVal * 100) / 100,
-        sobraAbsVal: Math.round(c.sobraAbsVal * 100) / 100,
-        saldoVal: Math.round(c.saldoVal * 100) / 100
+        impactoAbs: arredondarCentavos(c.impactoAbs),
+        faltaAbsVal: arredondarCentavos(c.faltaAbsVal),
+        sobraAbsVal: arredondarCentavos(c.sobraAbsVal),
+        saldoVal: arredondarCentavos(c.saldoVal)
       }))
       .sort((a, b) => (b.impactoAbs - a.impactoAbs) || (b.qtdDivergentes - a.qtdDivergentes) || a.categoria.localeCompare(b.categoria));
 

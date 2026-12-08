@@ -4,7 +4,7 @@ const Operadores = (() => {
   const _Analise = () => (typeof Analise !== 'undefined' ? Analise : require('./analise.js'));
   const _DB = (dbRef) => dbRef || (typeof DB !== 'undefined' ? DB : null);
 
-  const { $, $$, esc, toast, fmtNum, fmtMoeda, formatarData, debounce } = _UI;
+  const { $, $$, esc, toast, fmtNum, fmtMoeda, formatarData, debounce, arredondarCentavos } = _UI;
 
   const CHAVE_CFG_CONTROLE = 'cfg_exigir_operador';
   const CHAVE_PREF_OPERADOR_ID = 'pref_operador_id';
@@ -587,8 +587,8 @@ const Operadores = (() => {
         qtdAlteracoes: g.qtdAlteracoes,
         qtdEstornos: g.qtdEstornos,
         qtdDivergencias,
-        valorDivergenciasAbs: Math.round(valorDivergenciasAbs * 100) / 100,
-        saldoDivergenciasVal: Math.round(saldoDivergenciasVal * 100) / 100
+        valorDivergenciasAbs: arredondarCentavos(valorDivergenciasAbs),
+        saldoDivergenciasVal: arredondarCentavos(saldoDivergenciasVal)
       });
     }
 

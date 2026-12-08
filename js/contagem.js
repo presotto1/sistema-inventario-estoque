@@ -15,8 +15,8 @@ const Contagem = (() => {
   let idUltimaBipagem = null;
   let idBipagemEditando = null;
 
-  // Fila assíncrona para leitores ópticos ultra-rápidos (evita race condition)
-  const filaLeitura = [];
+  // Fila assíncrona única serializando todas as operações que alteram a contagem (evita race condition)
+  const filaOperacoesContagem = [];
   let processandoFila = false;
 
   // Cache incremental em memória (evita DB.getAll(100.000) a cada bipagem)
@@ -875,33 +875,47 @@ const Contagem = (() => {
     manterFoco();
   }
 
-  function enfileirarBipagem(ean) {
-    filaLeitura.push(ean);
-    if (!processandoFila) {
-      drenarFilaLeitura().catch((err) => {
-        console.error('Erro inesperado na fila de bipagem:', err);
-        toast('Erro inesperado na fila de bipagem: ' + ((err && err.message) || 'falha desconhecida'), true);
-      });
-    }
+  function executarNaFilaContagem(tarefaFn) {
+    return new Promise((resolve, reject) => {
+      filaOperacoesContagem.push({ tarefaFn, resolve, reject });
+      if (!processandoFila) {
+        drenarFilaContagem();
+      }
+    });
   }
 
-  async function drenarFilaLeitura() {
+  async function drenarFilaContagem() {
+    if (processandoFila) return;
     processandoFila = true;
     try {
-      while (filaLeitura.length > 0) {
-        const ean = filaLeitura.shift();
+      while (filaOperacoesContagem.length > 0) {
+        const item = filaOperacoesContagem.shift();
         try {
-          await processarBipagem(ean);
+          const resultado = await item.tarefaFn();
+          item.resolve(resultado);
         } catch (err) {
-          console.error(`Erro ao processar bipagem do EAN "${ean}":`, err);
-          somErro();
-          toast(`Erro ao registrar bipagem do EAN "${ean}": ${(err && err.message) || 'falha inesperada'}`, true);
+          item.reject(err);
         }
       }
     } finally {
       processandoFila = false;
       manterFoco();
     }
+  }
+
+  function enfileirarBipagem(ean) {
+    executarNaFilaContagem(async () => {
+      try {
+        await processarBipagem(ean);
+      } catch (err) {
+        console.error(`Erro ao processar bipagem do EAN "${ean}":`, err);
+        somErro();
+        toast(`Erro ao registrar bipagem do EAN "${ean}": ${(err && err.message) || 'falha inesperada'}`, true);
+      }
+    }).catch((err) => {
+      console.error('Erro inesperado na fila de bipagem:', err);
+      toast('Erro inesperado na fila de bipagem: ' + ((err && err.message) || 'falha desconhecida'), true);
+    });
   }
 
   /* Processamento de uma bipagem individual */
@@ -1164,6 +1178,12 @@ const Contagem = (() => {
       return;
     }
 
+    const ean = normalizarEan($('#manual-ean').value);
+    const desc = $('#manual-desc').value.trim();
+    const qtd = Math.min(9999, Math.max(1, parseInt($('#manual-qtd').value, 10) || 1));
+    const localDigitado = $('#manual-local').value.trim().toUpperCase() || '-';
+    if (!ean || !desc) return;
+
     const opRes = await obterOperadorValidadoDaTela();
     if (!opRes) return;
 
@@ -1171,107 +1191,112 @@ const Contagem = (() => {
     if (btnSubmit) btnSubmit.disabled = true;
 
     try {
-      const ean = normalizarEan($('#manual-ean').value);
-      const desc = $('#manual-desc').value.trim();
-      const qtd = Math.min(9999, Math.max(1, parseInt($('#manual-qtd').value, 10) || 1));
-      const endAtualManual = obterEnderecoAtualObj();
-      if (endAtualManual && endAtualManual.statusContagem === 'concluido') {
-        toast(`O endereço "${endAtualManual.codigo}" já foi concluído. Reabra-o antes de lançar itens.`, true);
-        return;
-      }
-      const local = endAtualManual ? endAtualManual.codigo : ($('#manual-local').value.trim().toUpperCase() || '-');
+      await executarNaFilaContagem(async () => {
+        if (!inventarioAtivo || inventarioAtivo.status !== 'aberto') {
+          toast('Inventário encerrado.', true);
+          return;
+        }
+        const endAtualManual = obterEnderecoAtualObj();
+        if (endAtualManual && endAtualManual.statusContagem === 'concluido') {
+          toast(`O endereço "${endAtualManual.codigo}" já foi concluído. Reabra-o antes de lançar itens.`, true);
+          return;
+        }
+        const local = endAtualManual ? endAtualManual.codigo : localDigitado;
 
-      if (!ean || !desc) return;
+        // Verifica se já foi cadastrado antes para não duplicar o registro em produtos
+        let prodExistente = await DB.getOne('produtos', 'inv_ean', [inventarioAtivo.id, ean]);
+        if (!prodExistente) {
+          prodExistente = {
+            inventarioId: inventarioAtivo.id,
+            codigo: 'AVULSO',
+            ean,
+            descricao: desc,
+            categoria: 'Avulsos / Manual',
+            localizacao: local,
+            qtdEstoque: 0,
+            custoUnitario: 0,
+            cadastradoNaContagem: true
+          };
+          await DB.add('produtos', prodExistente);
+          cacheProdutosMapa.set(ean, prodExistente);
+        }
 
-      // Verifica se já foi cadastrado antes para não duplicar o registro em produtos
-      let prodExistente = await DB.getOne('produtos', 'inv_ean', [inventarioAtivo.id, ean]);
-      if (!prodExistente) {
-        prodExistente = {
+        if (cacheInvId !== inventarioAtivo.id) {
+          await sincronizarCacheMetricas();
+        }
+        const saldoAnterior = cachePorEan.get(ean) || 0;
+        const ehRecontagem = cachePorEan.has(ean);
+        const saldoNovo = saldoAnterior + qtd;
+        const dataHoraIso = new Date().toISOString();
+
+        const novaBipagem = {
           inventarioId: inventarioAtivo.id,
-          codigo: 'AVULSO',
-          ean,
-          descricao: desc,
-          categoria: 'Avulsos / Manual',
-          localizacao: local,
-          qtdEstoque: 0,
-          custoUnitario: 0,
-          cadastradoNaContagem: true
-        };
-        await DB.add('produtos', prodExistente);
-        cacheProdutosMapa.set(ean, prodExistente);
-      }
-
-      if (cacheInvId !== inventarioAtivo.id) {
-        await sincronizarCacheMetricas();
-      }
-      const saldoAnterior = cachePorEan.get(ean) || 0;
-      const ehRecontagem = cachePorEan.has(ean);
-      const saldoNovo = saldoAnterior + qtd;
-      const dataHoraIso = new Date().toISOString();
-
-      const novaBipagem = {
-        inventarioId: inventarioAtivo.id,
-        ean,
-        codigo: prodExistente.codigo || 'AVULSO',
-        descricao: prodExistente.descricao || desc,
-        quantidade: qtd,
-        operador: opRes.operadorExibicao,
-        operadorId: opRes.operadorId,
-        operadorCodigo: opRes.operadorCodigo,
-        operadorNome: opRes.operadorNome,
-        tipoLancamento: ehRecontagem ? 'RECONTAGEM' : 'CADASTRO_AVULSO',
-        qtdAcumuladaAntes: saldoAnterior,
-        qtdAcumuladaDepois: saldoNovo,
-        enderecoId: endAtualManual ? Number(endAtualManual.id) : null,
-        local,
-        dataHora: dataHoraIso
-      };
-      const idBip = await DB.add('bipagens', novaBipagem);
-      idUltimaBipagem = idBip;
-
-      if (typeof Operadores !== 'undefined') {
-        await Operadores.registrarEventoAuditoria({
-          inventarioId: inventarioAtivo.id,
-          inventarioNome: inventarioAtivo.nome,
-          tipoEvento: ehRecontagem ? 'RECONTAGEM' : 'CADASTRO_AVULSO',
-          bipagemId: idBip,
           ean,
           codigo: prodExistente.codigo || 'AVULSO',
           descricao: prodExistente.descricao || desc,
-          local,
+          quantidade: qtd,
+          operador: opRes.operadorExibicao,
           operadorId: opRes.operadorId,
           operadorCodigo: opRes.operadorCodigo,
           operadorNome: opRes.operadorNome,
-          operadorExibicao: opRes.operadorExibicao,
-          qtdLancamentoAnterior: 0,
-          qtdLancamentoNovo: qtd,
-          saldoProdutoAnterior: saldoAnterior,
-          saldoProdutoNovo: saldoNovo,
+          tipoLancamento: ehRecontagem ? 'RECONTAGEM' : 'CADASTRO_AVULSO',
+          qtdAcumuladaAntes: saldoAnterior,
+          qtdAcumuladaDepois: saldoNovo,
+          enderecoId: endAtualManual ? Number(endAtualManual.id) : null,
+          local,
           dataHora: dataHoraIso
-        });
-      }
+        };
+        const idBip = await DB.add('bipagens', novaBipagem);
+        idUltimaBipagem = idBip;
 
-      cacheTotalRegistrosBip += 1;
-      cacheTotalPecas += qtd;
-      cachePorEan.set(ean, saldoNovo);
-      if (endAtualManual) {
-        const eid = Number(endAtualManual.id);
-        if (!cacheBipsPorEndEan.has(eid)) cacheBipsPorEndEan.set(eid, new Map());
-        const m = cacheBipsPorEndEan.get(eid);
-        m.set(ean, (m.get(ean) || 0) + qtd);
-      }
+        if (typeof Operadores !== 'undefined') {
+          await Operadores.registrarEventoAuditoria({
+            inventarioId: inventarioAtivo.id,
+            inventarioNome: inventarioAtivo.nome,
+            tipoEvento: ehRecontagem ? 'RECONTAGEM' : 'CADASTRO_AVULSO',
+            bipagemId: idBip,
+            ean,
+            codigo: prodExistente.codigo || 'AVULSO',
+            descricao: prodExistente.descricao || desc,
+            local,
+            operadorId: opRes.operadorId,
+            operadorCodigo: opRes.operadorCodigo,
+            operadorNome: opRes.operadorNome,
+            operadorExibicao: opRes.operadorExibicao,
+            qtdLancamentoAnterior: 0,
+            qtdLancamentoNovo: qtd,
+            saldoProdutoAnterior: saldoAnterior,
+            saldoProdutoNovo: saldoNovo,
+            dataHora: dataHoraIso
+          });
+        }
 
-      somSucesso();
-      toast(`Item "${desc}" registrado com sucesso.`);
-      $('#alerta-nao-cadastrado').style.display = 'none';
-      fecharModalManual();
-      resetarMultiplicador();
+        cacheTotalRegistrosBip += 1;
+        cacheTotalPecas += qtd;
+        cachePorEan.set(ean, saldoNovo);
+        analiticoListaCacheLoaded = false;
+        if (endAtualManual) {
+          const eid = Number(endAtualManual.id);
+          if (!cacheBipsPorEndEan.has(eid)) cacheBipsPorEndEan.set(eid, new Map());
+          const m = cacheBipsPorEndEan.get(eid);
+          m.set(ean, (m.get(ean) || 0) + qtd);
+        }
 
-      exibirUltimoItemBipado(prodExistente, saldoNovo);
-      renderizarMetricasDoCache();
-      renderizarPainelEnderecoContagem();
-      await carregarUltimasBipagens();
-      manterFoco();
+        somSucesso();
+        toast(`Item "${desc}" registrado com sucesso.`);
+        $('#alerta-nao-cadastrado').style.display = 'none';
+        fecharModalManual();
+        resetarMultiplicador();
+
+        exibirUltimoItemBipado(prodExistente, saldoNovo);
+        renderizarMetricasDoCache();
+        renderizarPainelEnderecoContagem();
+        await carregarUltimasBipagens();
+        if (abaContagemAtual === 'analitico') {
+          await renderizarPainelProdutosContados(true);
+        }
+        manterFoco();
+      });
     } finally {
       if (btnSubmit) btnSubmit.disabled = false;
     }
@@ -1710,9 +1735,10 @@ const Contagem = (() => {
   /* Desfazer a última bipagem (usando estorno imutável sem apagar o registro original) */
   async function desfazerUltimaBipagem() {
     if (!inventarioAtivo || inventarioAtivo.status !== 'aberto') return;
-    if (!idUltimaBipagem) return;
+    const idAlvo = idUltimaBipagem;
+    if (!idAlvo) return;
 
-    const bipagem = await DB.get('bipagens', idUltimaBipagem);
+    const bipagem = await DB.get('bipagens', idAlvo);
     if (!bipagem) return;
 
     const opRes = await obterOperadorValidadoDaTela();
@@ -1720,20 +1746,22 @@ const Contagem = (() => {
 
     if (confirm(`Estornar a última bipagem de ${bipagem.quantidade}x "${bipagem.descricao}"?`)) {
       try {
-        const res = await registrarEstornoIndividual({
-          inventarioId: inventarioAtivo.id,
-          bipagemId: idUltimaBipagem,
-          motivo: 'Desfazer última bipagem',
-          operadorResolvido: opRes
+        await executarNaFilaContagem(async () => {
+          const res = await registrarEstornoIndividual({
+            inventarioId: inventarioAtivo.id,
+            bipagemId: idAlvo,
+            motivo: 'Desfazer última bipagem',
+            operadorResolvido: opRes
+          });
+          ultimoEan = '';
+          ultimoTimestamp = 0;
+          toast(res.avulsoRemovido
+            ? 'Última bipagem estornada (histórico preservado) e item avulso zerado removido.'
+            : 'Última bipagem estornada com preservação do histórico.');
+          await sincronizarCacheMetricas();
+          await carregarUltimasBipagens();
+          manterFoco();
         });
-        ultimoEan = '';
-        ultimoTimestamp = 0;
-        toast(res.avulsoRemovido
-          ? 'Última bipagem estornada (histórico preservado) e item avulso zerado removido.'
-          : 'Última bipagem estornada com preservação do histórico.');
-        await sincronizarCacheMetricas();
-        await carregarUltimasBipagens();
-        manterFoco();
       } catch (err) {
         toast(err.message, true);
       }
@@ -1834,28 +1862,29 @@ const Contagem = (() => {
     }
 
     try {
-      await registrarAjusteManual({
-        inventarioId: inventarioAtivo.id,
-        ean: bipagem.ean,
-        diferenca,
-        motivo: `Ajuste manual sobre bipagem #${bipagem.id} (${qtdAnterior} → ${novaQtd})`,
-        operadorResolvido: opRes,
-        enderecoId: bipagem.enderecoId ?? null,
-        local: bipagem.local || '-'
+      await executarNaFilaContagem(async () => {
+        await registrarAjusteManual({
+          inventarioId: inventarioAtivo.id,
+          ean: bipagem.ean,
+          diferenca,
+          motivo: `Ajuste manual sobre bipagem #${bipagem.id} (${qtdAnterior} → ${novaQtd})`,
+          operadorResolvido: opRes,
+          enderecoId: bipagem.enderecoId ?? null,
+          local: bipagem.local || '-'
+        });
+        ultimoEan = '';
+        ultimoTimestamp = 0;
+        fecharModalEditarBipagem();
+        toast('Ajuste manual registrado preservando a bipagem original.');
+        await sincronizarCacheMetricas();
+        await carregarUltimasBipagens();
+        manterFoco();
       });
     } catch (err) {
       elErro.textContent = err.message;
       elErro.style.display = 'block';
       return;
     }
-
-    ultimoEan = '';
-    ultimoTimestamp = 0;
-    fecharModalEditarBipagem();
-    toast('Ajuste manual registrado preservando a bipagem original.');
-    await sincronizarCacheMetricas();
-    await carregarUltimasBipagens();
-    manterFoco();
   }
 
   /* Estorna uma bipagem específica preservando o registro original no banco */
@@ -1872,20 +1901,22 @@ const Contagem = (() => {
 
     if (confirm(`Estornar esta leitura de ${bipagem.quantidade}x "${bipagem.descricao}"? (O registro original será preservado na auditoria.)`)) {
       try {
-        const res = await registrarEstornoIndividual({
-          inventarioId: inventarioAtivo.id,
-          bipagemId: id,
-          motivo: 'Estorno manual de leitura',
-          operadorResolvido: opRes
+        await executarNaFilaContagem(async () => {
+          const res = await registrarEstornoIndividual({
+            inventarioId: inventarioAtivo.id,
+            bipagemId: id,
+            motivo: 'Estorno manual de leitura',
+            operadorResolvido: opRes
+          });
+          ultimoEan = '';
+          ultimoTimestamp = 0;
+          toast(res.avulsoRemovido
+            ? 'Leitura estornada (histórico preservado) e item avulso zerado removido.'
+            : 'Leitura estornada com preservação do histórico.');
+          await sincronizarCacheMetricas();
+          await carregarUltimasBipagens();
+          manterFoco();
         });
-        ultimoEan = '';
-        ultimoTimestamp = 0;
-        toast(res.avulsoRemovido
-          ? 'Leitura estornada (histórico preservado) e item avulso zerado removido.'
-          : 'Leitura estornada com preservação do histórico.');
-        await sincronizarCacheMetricas();
-        await carregarUltimasBipagens();
-        manterFoco();
       } catch (err) {
         toast(err.message, true);
       }
@@ -2356,14 +2387,6 @@ const Contagem = (() => {
     }
   }
 
-  async function aguardarFilaLeitura() {
-    let tentativas = 0;
-    while ((processandoFila || filaLeitura.length > 0) && tentativas < 100) {
-      await new Promise(r => setTimeout(r, 15));
-      tentativas++;
-    }
-  }
-
   async function submeterAjusteManualEan(e) {
     if (e) e.preventDefault();
     if (ajusteEmAndamento) return;
@@ -2405,6 +2428,7 @@ const Contagem = (() => {
       return;
     }
 
+    const eanAlvo = analiticoEanModal;
     const selEnd = $('#ajuste-endereco-id');
     const endIdSelecionado = selEnd && selEnd.value ? Number(selEnd.value) : null;
     const localCampo = $('#campo-local') ? $('#campo-local').value.trim() : '';
@@ -2412,24 +2436,27 @@ const Contagem = (() => {
     ajusteEmAndamento = true;
     if (btnConfirmar) btnConfirmar.disabled = true;
     try {
-      await aguardarFilaLeitura();
-      await registrarAjusteManual({
-        inventarioId: inventarioAtivo.id,
-        ean: analiticoEanModal,
-        novaQuantidade,
-        motivo,
-        operadorResolvido: opRes,
-        enderecoId: endIdSelecionado,
-        local: endIdSelecionado ? undefined : (localCampo || '-')
-      });
+      await executarNaFilaContagem(async () => {
+        await registrarAjusteManual({
+          inventarioId: inventarioAtivo.id,
+          ean: eanAlvo,
+          novaQuantidade,
+          motivo,
+          operadorResolvido: opRes,
+          enderecoId: endIdSelecionado,
+          local: endIdSelecionado ? undefined : (localCampo || '-')
+        });
 
-      ultimoEan = '';
-      ultimoTimestamp = 0;
-      await sincronizarCacheMetricas();
-      await carregarUltimasBipagens();
-      await renderizarPainelProdutosContados(true);
-      await abrirModalProdutoContagem(analiticoEanModal);
-      toast('Ajuste manual registrado com sucesso.');
+        ultimoEan = '';
+        ultimoTimestamp = 0;
+        await sincronizarCacheMetricas();
+        await carregarUltimasBipagens();
+        await renderizarPainelProdutosContados(true);
+        if (analiticoEanModal === eanAlvo) {
+          await abrirModalProdutoContagem(eanAlvo);
+        }
+        toast('Ajuste manual registrado com sucesso.');
+      });
     } catch (err) {
       exibirErro((err && err.message) || 'Não foi possível registrar o ajuste.');
     } finally {
@@ -2454,25 +2481,27 @@ const Contagem = (() => {
       if (!ok) return;
     }
 
+    const eanModalSnapshot = analiticoEanModal;
     ajusteEmAndamento = true;
     try {
-      await aguardarFilaLeitura();
-      await registrarEstornoIndividual({
-        inventarioId: inventarioAtivo.id,
-        bipagemId: Number(bipagemId),
-        motivo: 'Estorno individual via painel analítico de contagem',
-        operadorResolvido: opRes
-      });
+      await executarNaFilaContagem(async () => {
+        await registrarEstornoIndividual({
+          inventarioId: inventarioAtivo.id,
+          bipagemId: Number(bipagemId),
+          motivo: 'Estorno individual via painel analítico de contagem',
+          operadorResolvido: opRes
+        });
 
-      ultimoEan = '';
-      ultimoTimestamp = 0;
-      await sincronizarCacheMetricas();
-      await carregarUltimasBipagens();
-      await renderizarPainelProdutosContados(true);
-      if (analiticoEanModal) {
-        await abrirModalProdutoContagem(analiticoEanModal);
-      }
-      toast('Estorno individual registrado com sucesso.');
+        ultimoEan = '';
+        ultimoTimestamp = 0;
+        await sincronizarCacheMetricas();
+        await carregarUltimasBipagens();
+        await renderizarPainelProdutosContados(true);
+        if (eanModalSnapshot && analiticoEanModal === eanModalSnapshot) {
+          await abrirModalProdutoContagem(eanModalSnapshot);
+        }
+        toast('Estorno individual registrado com sucesso.');
+      });
     } catch (err) {
       toast((err && err.message) || 'Não foi possível estornar a bipagem.', true);
     } finally {

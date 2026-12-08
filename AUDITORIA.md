@@ -71,8 +71,9 @@
 - **Impacto:** Se o navegador abortar a transação no commit (ex.: disco cheio / `QuotaExceededError` na gravação física ou fechamento abrupto), o chamador (`processarBipagem`, `registrarAjusteManual`, `encerrarInventario`) já considerou a operação bem-sucedida e atualizou o cache em memória (`cachePorEan`), gerando dessincronia silenciosa entre tela e banco.
 - **Mitigação:** Aguardar `tx.oncomplete` nas operações `readwrite` (capturando `req.result` em `req.onsuccess` e resolvendo apenas em `tx.oncomplete`, rejeitando em `tx.onerror`/`tx.onabort`).
 
-#### [ALTO-02] Trava de concorrência assimétrica entre `filaLeitura` e operações de ajuste/estorno
-- **Local:** `js/contagem.js:878-903`, `js/contagem.js:1702-1732`, `js/contagem.js:1853-1884`, `js/contagem.js:2350-2455`.
+#### [ALTO-02] ~~Trava de concorrência assimétrica entre `filaLeitura` e operações de ajuste/estorno~~ ✅ **CORRIGIDO**
+- **Local:** `js/contagem.js:18-20, 878-915, 1170-1300, 1720-1755, 1875-1915, 2375-2510`.
+- **Status:** Corrigido na branch `correcoes-auditoria` (todas as mutações de contagem — bipagem, cadastro manual de avulso, ajuste manual, estorno individual, desfazer última bipagem e excluir bipagem — agora passam pela fila FIFO única `executarNaFilaContagem`, uma por vez, e `aguardarFilaLeitura` com timeout silencioso de 1,5 s foi removido; testes em `tests/alto02_fila_unica_contagem.test.js`).
 - **Descrição:** `submeterAjusteManualEan` e `solicitarEstornoBipagemNoModal` aguardam `aguardarFilaLeitura()` e usam a flag `ajusteEmAndamento`, mas:
   1. `processarBipagem` **não** verifica nem aguarda `ajusteEmAndamento` — se o leitor óptico disparar durante um ajuste/estorno, `processarBipagem` lê/escreve concorrentemente.
   2. `desfazerUltimaBipagem` (`1702`) e `excluirBipagem` (`1853`) **não** verificam `ajusteEmAndamento` nem aguardam `filaLeitura`, podendo disparar cliques duplos simultâneos.

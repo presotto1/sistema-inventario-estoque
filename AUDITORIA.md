@@ -94,8 +94,9 @@
   2. Se `DB.addMany` falhar no meio (ex.: `QuotaExceededError`), os produtos anteriores já foram apagados sem rollback, deixando o inventário vazio/corrompido.
 - **Mitigação:** Criar `DB.deleteMany(nome, ids)` em transação em lote e guardar salvaguarda ou validar quota estimada (`navigator.storage.estimate()`) antes de apagar.
 
-#### [ALTO-05] `excluirInventario` executa 7 transações separadas sem atomicidade
-- **Local:** `js/app.js:54-65`.
+#### [ALTO-05] ~~`excluirInventario` executa 7 transações separadas sem atomicidade~~ ✅ **CORRIGIDO**
+- **Local:** `js/db.js:251-311`, `js/app.js:54-71`.
+- **Status:** Corrigido na branch `correcoes-auditoria` (adicionado `DB.deleteAtomic` em transação única `readwrite` cobrindo todas as 8 stores — `bipagens`, `ajustesContagem`, `produtos`, `logs`, `vinculosEndereco`, `enderecosInventario`, `inventarios` e `configuracoes` — garantindo comportamento tudo-ou-nada; testes em `tests/alto05_exclusao_atomica_inventario.test.js`).
 - **Descrição:** `excluirInventario` chama 6 `DB.deleteWhere(...)` sequenciais seguidos de `DB.delete('inventarios', id)` em 7 transações independentes.
 - **Impacto:** Se o navegador for fechado ou ocorrer erro no meio, o inventário permanece parcialmente excluído (ex.: sem bipagens, mas ainda listado como ativo com produtos).
 - **Mitigação:** Executar a exclusão em ordem segura ou dentro de uma única transação `readwrite` abrangendo todas as stores afetadas.

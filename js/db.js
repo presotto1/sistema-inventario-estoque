@@ -248,6 +248,67 @@ const DB = (() => {
     });
   }
 
+  /* Executa exclusões por índice, por chave e limpeza condicional de configurações em uma única transação atômica */
+  async function deleteAtomic({ porIndice = [], porChave = [], limparConfigSeIgual = [] } = {}) {
+    const storesSet = new Set();
+    for (let i = 0; i < porIndice.length; i++) storesSet.add(porIndice[i].store);
+    for (let i = 0; i < porChave.length; i++) storesSet.add(porChave[i].store);
+    for (let i = 0; i < limparConfigSeIgual.length; i++) {
+      storesSet.add(limparConfigSeIgual[i].store || 'configuracoes');
+    }
+    const stores = [...storesSet];
+    if (stores.length === 0) return;
+
+    const db = await abrir();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(stores, 'readwrite');
+      let finalizado = false;
+      const falhar = (err) => {
+        if (finalizado) return;
+        finalizado = true;
+        reject(tratarErroBanco(err));
+      };
+
+      for (let i = 0; i < porIndice.length; i++) {
+        const { store: nome, indice, valor } = porIndice[i];
+        const st = tx.objectStore(nome);
+        const intervalo = valor !== undefined ? IDBKeyRange.only(valor) : null;
+        const req = (indice ? st.index(indice) : st).openKeyCursor(intervalo);
+        req.onsuccess = (e) => {
+          const cursor = e.target.result;
+          if (cursor) {
+            st.delete(cursor.primaryKey);
+            cursor.continue();
+          }
+        };
+      }
+
+      for (let i = 0; i < porChave.length; i++) {
+        const { store: nome, chave } = porChave[i];
+        tx.objectStore(nome).delete(chave);
+      }
+
+      for (let i = 0; i < limparConfigSeIgual.length; i++) {
+        const { store: nome = 'configuracoes', chave, valorEsperado } = limparConfigSeIgual[i];
+        const st = tx.objectStore(nome);
+        const req = st.get(chave);
+        req.onsuccess = () => {
+          if (req.result && req.result.valor === valorEsperado) {
+            st.delete(chave);
+          }
+        };
+      }
+
+      tx.oncomplete = () => {
+        if (finalizado) return;
+        finalizado = true;
+        resolve();
+      };
+      tx.onerror = () => falhar(tx.error || new Error('Erro na transação atômica de exclusão.'));
+      tx.onabort = () => falhar(tx.error || new Error('Transação atômica de exclusão foi abortada.'));
+    });
+  }
+
   /* Remove registros que atendem a um índice/consulta (ex.: todos de um inventário) */
   async function deleteWhere(nome, indice, consulta) {
     const db = await abrir();
@@ -336,6 +397,7 @@ const DB = (() => {
     getAll,
     delete: remover,
     deleteMany,
+    deleteAtomic,
     deleteWhere,
     clear,
     clearMany,

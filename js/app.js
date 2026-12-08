@@ -52,16 +52,23 @@ const App = (() => {
   }
 
   async function excluirInventario(id) {
-    await DB.deleteWhere('bipagens', 'inventarioId', id);
-    await DB.deleteWhere('ajustesContagem', 'inventarioId', id);
-    await DB.deleteWhere('produtos', 'inventarioId', id);
-    await DB.deleteWhere('logs', 'inventarioId', id);
-    await DB.deleteWhere('vinculosEndereco', 'inventarioId', id);
-    await DB.deleteWhere('enderecosInventario', 'inventarioId', id);
-    await DB.delete('inventarios', id);
-
-    const cfg = await DB.get('configuracoes', 'inventarioAtivo');
-    if (cfg && cfg.valor === id) await limparAtivo();
+    await DB.deleteAtomic({
+      porIndice: [
+        { store: 'bipagens', indice: 'inventarioId', valor: id },
+        { store: 'ajustesContagem', indice: 'inventarioId', valor: id },
+        { store: 'produtos', indice: 'inventarioId', valor: id },
+        { store: 'logs', indice: 'inventarioId', valor: id },
+        { store: 'vinculosEndereco', indice: 'inventarioId', valor: id },
+        { store: 'enderecosInventario', indice: 'inventarioId', valor: id }
+      ],
+      porChave: [
+        { store: 'inventarios', chave: id },
+        { store: 'configuracoes', chave: `pref_end_atual_${id}` }
+      ],
+      limparConfigSeIgual: [
+        { store: 'configuracoes', chave: 'inventarioAtivo', valorEsperado: id }
+      ]
+    });
   }
 
   async function abrirModalExcluir(id) {

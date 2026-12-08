@@ -101,8 +101,9 @@
 - **Impacto:** Se o navegador for fechado ou ocorrer erro no meio, o inventário permanece parcialmente excluído (ex.: sem bipagens, mas ainda listado como ativo com produtos).
 - **Mitigação:** Executar a exclusão em ordem segura ou dentro de uma única transação `readwrite` abrangendo todas as stores afetadas.
 
-#### [ALTO-06] Catálogo truncado silenciosamente em 1.500 itens no seletor de vinculação de endereços (e tabelas truncadas sem paginação)
-- **Local:** `js/enderecos.js:1935`, `js/enderecos.js:1960, 1989, 2117, 2388, 2424`, `js/comparativo.js:966, 1028`.
+#### [ALTO-06] ~~Catálogo truncado silenciosamente em 1.500 itens no seletor de vinculação de endereços (e tabelas truncadas sem paginação)~~ ✅ **CORRIGIDO**
+- **Local:** `index.html:926-929`, `js/enderecos.js:1910-2065, 2190, 2441, 2479`, `js/comparativo.js:992-994, 1051-1053`.
+- **Status:** Corrigido na branch `correcoes-auditoria` (substituído `<select id="vinc-select-produto">` com corte em 1.500 itens por campo de busca `<input>` + `<datalist id="vinc-produtos-datalist">` que pesquisa todo o catálogo por EAN, código ou descrição; adicionada mensagem explícita `"Mostrando X de Y registros"` em todas as 7 tabelas cortadas em `js/enderecos.js` e `js/comparativo.js`; testes em `tests/alto06_seletor_e_truncamento.test.js`).
 - **Descrição:** Em `js/enderecos.js:1935`, `catalogados.slice(0, 1500)` limita o `<select>` de produtos a 1.500 opções sem qualquer aviso ou busca server/indexada. Em um inventário de 50.000 produtos, **48.500 SKUs ficam inacessíveis** para vinculação manual. Da mesma forma, várias tabelas em `enderecos.js` e `comparativo.js` aplicam `.slice(0, 200/250/300)` sem paginação nem mensagem indicando registros ocultos.
 - **Mitigação:** Substituir o `<select>` gigante por um campo de busca/autocomplete por EAN/SKU (usando índice `inv_ean`/`inv_codigo`) e adicionar paginação ou aviso explícito de truncamento nas tabelas limitadas.
 

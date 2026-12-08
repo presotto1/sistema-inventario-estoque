@@ -989,7 +989,9 @@ const Comparativo = (() => {
           <td>${esc(ultTxt)}</td>
         </tr>
       `;
-    }).join('');
+    }).join('') + (lista.length > 200
+      ? `<tr><td colspan="6" class="muted" style="text-align:center; font-style:italic;">Mostrando ${fmtNum(200)} de ${fmtNum(lista.length)} registros. Utilize a busca para refinar.</td></tr>`
+      : '');
   }
 
   function renderTabelaEvolucaoSkus() {
@@ -1046,7 +1048,9 @@ const Comparativo = (() => {
           <td style="text-align:center">${fmtNum(item.qtdInventariosComDivergencia)}x</td>
         </tr>
       `;
-    }).join('');
+    }).join('') + (lista.length > 200
+      ? `<tr><td colspan="6" class="muted" style="text-align:center; font-style:italic;">Mostrando ${fmtNum(200)} de ${fmtNum(lista.length)} registros. Utilize a busca ou filtros para refinar.</td></tr>`
+      : '');
   }
 
   function resetarEstadoSelecao() {

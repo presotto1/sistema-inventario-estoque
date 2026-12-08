@@ -923,8 +923,9 @@
             Um mesmo SKU pode ser vinculado a múltiplos endereços (ex.: Picking e Pulmão). A vinculação preserva 100% dos dados originais do cadastro de produtos.
           </p>
           <form id="form-vinculo-endereco" class="form-row">
-            <label style="flex: 1.4 1 280px;">Produto do Inventário *
-              <select id="vinc-select-produto"></select>
+            <label style="flex: 1.4 1 280px;">Produto do Inventário (EAN, código ou descrição) *
+              <input type="text" id="vinc-select-produto" list="vinc-produtos-datalist" placeholder="Digite ou bipe EAN, código ou descrição..." autocomplete="off">
+              <datalist id="vinc-produtos-datalist"></datalist>
             </label>
             <label style="flex: 0.8 1 180px;">ou EAN direto
               <input type="text" id="vinc-ean-direto" placeholder="Ler/digitar EAN">

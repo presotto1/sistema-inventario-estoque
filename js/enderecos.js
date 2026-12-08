@@ -1518,6 +1518,12 @@ const Enderecos = (() => {
     if (formVinc) {
       formVinc.addEventListener('submit', submeterVinculoProdutoUI);
     }
+    const inputProdVinc = $('#vinc-select-produto');
+    if (inputProdVinc) {
+      inputProdVinc.addEventListener('input', debounce(() => {
+        atualizarSugestoesProdutoVinculo(inputProdVinc.value || '');
+      }, 120));
+    }
     const selModoVinc = $('#vinc-filtro-modo');
     if (selModoVinc) {
       selModoVinc.addEventListener('change', () => {
@@ -1901,9 +1907,51 @@ const Enderecos = (() => {
   }
 
   /* Sub-aba 2: Vinculação de Produtos */
+  let cacheCatalogadosVinculo = [];
+
+  function linhaAvisoTruncamento(limite, total, colunas) {
+    if (total <= limite) return '';
+    return `<tr><td colspan="${colunas}" class="muted" style="text-align:center; font-style:italic;">Mostrando ${fmtNum(limite)} de ${fmtNum(total)} registros. Utilize a busca ou filtros para refinar.</td></tr>`;
+  }
+
+  function atualizarSugestoesProdutoVinculo(termoBruto = '') {
+    const datalist = $('#vinc-produtos-datalist');
+    if (!datalist) return;
+    const termo = String(termoBruto || '').trim().toLowerCase();
+    const LIMITE_SUGESTOES = 50;
+    const encontrados = [];
+    for (let i = 0; i < cacheCatalogadosVinculo.length; i++) {
+      const p = cacheCatalogadosVinculo[i];
+      if (!termo || `${p.ean} ${p.codigo} ${p.descricao}`.toLowerCase().includes(termo)) {
+        encontrados.push(p);
+        if (encontrados.length >= LIMITE_SUGESTOES) break;
+      }
+    }
+    datalist.innerHTML = encontrados.map(p =>
+      `<option value="${esc(p.ean)}">${esc(p.codigo)} — ${esc(p.descricao)} (EAN: ${esc(p.ean)} | Est.: ${fmtNum(p.qtdEstoque)})</option>`
+    ).join('');
+  }
+
+  function resolverEanProdutoVinculo(valorBruto) {
+    const texto = String(valorBruto || '').trim();
+    if (!texto) return '';
+    const eanNorm = normalizarEan(texto);
+    const codNorm = normalizarCodigo(texto);
+    const termoLower = texto.toLowerCase();
+
+    const porEan = cacheCatalogadosVinculo.find(p => p.ean === eanNorm);
+    if (porEan) return porEan.ean;
+    const porCod = cacheCatalogadosVinculo.find(p => normalizarCodigo(p.codigo) === codNorm);
+    if (porCod) return porCod.ean;
+    const parciais = cacheCatalogadosVinculo.filter(p => `${p.ean} ${p.codigo} ${p.descricao}`.toLowerCase().includes(termoLower));
+    if (parciais.length === 1) return parciais[0].ean;
+    return eanNorm;
+  }
+
   async function renderPainelVinculos(ativoParam) {
     const ativo = ativoParam !== undefined ? ativoParam : (await App.obterAtivo());
-    const selProd = $('#vinc-select-produto');
+    const inpProd = $('#vinc-select-produto');
+    const datalistProd = $('#vinc-produtos-datalist');
     const selEnd = $('#vinc-select-endereco');
     const tbody = $('#tbody-vinculos-endereco');
     const kpiSemLoc = $('#vinc-badge-sem-loc');
@@ -1918,7 +1966,9 @@ const Enderecos = (() => {
     }
 
     if (!ativo) {
-      if (selProd) selProd.innerHTML = '<option value="">Selecione um inventário primeiro</option>';
+      cacheCatalogadosVinculo = [];
+      if (inpProd) inpProd.value = '';
+      if (datalistProd) datalistProd.innerHTML = '';
       tbody.innerHTML = '<tr><td colspan="5" class="muted" style="text-align:center;">Selecione ou crie um inventário na tela Início para vincular produtos aos endereços.</td></tr>';
       return;
     }
@@ -1929,13 +1979,8 @@ const Enderecos = (() => {
     ]);
 
     const catalogados = produtos.filter(p => !p.cadastradoNaContagem);
-    if (selProd) {
-      const valProd = selProd.value;
-      selProd.innerHTML = '<option value="">-- Selecione o SKU / Produto --</option>' +
-        catalogados.slice(0, 1500).map(p =>
-          `<option value="${esc(p.ean)}" ${p.ean === valProd ? 'selected' : ''}>${esc(p.codigo)} — ${esc(p.descricao)} (EAN: ${esc(p.ean)} | Est.: ${fmtNum(p.qtdEstoque)})</option>`
-        ).join('');
-    }
+    cacheCatalogadosVinculo = catalogados;
+    atualizarSugestoesProdutoVinculo(inpProd ? inpProd.value : '');
 
     const semLoc = identificarProdutosSemLocalizacao(catalogados, vinculos);
     const contagemPorEan = new Map();
@@ -1967,7 +2012,7 @@ const Enderecos = (() => {
             ${aberto ? `<button type="button" class="btn btn-sm btn-primary" data-vinc-acao="preencher-sku" data-ean="${esc(p.ean)}">🔗 Vincular</button>` : '<span class="muted">Somente leitura</span>'}
           </td>
         </tr>
-      `).join('');
+      `).join('') + linhaAvisoTruncamento(250, filtradosSem.length, 5);
       return;
     }
 
@@ -2007,7 +2052,7 @@ const Enderecos = (() => {
           </td>
         </tr>
       `;
-    }).join('');
+    }).join('') + linhaAvisoTruncamento(300, listaVinc.length, 5);
   }
 
   async function submeterVinculoProdutoUI(e) {
@@ -2017,7 +2062,7 @@ const Enderecos = (() => {
       if (!ativo || ativo.status !== 'aberto') {
         throw new Error('Selecione um inventário aberto para vincular produtos a endereços.');
       }
-      const ean = ($('#vinc-select-produto') || {}).value || normalizarEan(($('#vinc-ean-direto') || {}).value);
+      const ean = resolverEanProdutoVinculo(($('#vinc-select-produto') || {}).value) || normalizarEan(($('#vinc-ean-direto') || {}).value);
       const enderecoId = Number(($('#vinc-select-endereco') || {}).value);
       const qtdEsp = ($('#vinc-qtd-esperada') || {}).value;
 
@@ -2142,7 +2187,7 @@ const Enderecos = (() => {
           </td>
         </tr>
       `;
-    }).join('');
+    }).join('') + linhaAvisoTruncamento(300, lista.length, 6);
   }
 
   async function aplicarEscopoNoInventarioAtivoUI() {
@@ -2393,7 +2438,7 @@ const Enderecos = (() => {
           <td style="text-align:right">${fmtNum(p.qtdEstoque)} un</td>
           <td>${esc(p.localizacao || '-')}</td>
         </tr>
-      `).join('');
+      `).join('') + linhaAvisoTruncamento(200, lista.length, 5);
       return;
     }
 
@@ -2431,7 +2476,7 @@ const Enderecos = (() => {
         <td style="text-align:right">${a.qtdDivergencias > 0 ? `<strong style="color:var(--err)">${fmtNum(a.qtdDivergencias)}</strong>` : '0'}</td>
         <td style="text-align:right"><strong>${fmtMoeda(a.impactoFinanceiroAbs)}</strong></td>
       </tr>
-    `).join('');
+    `).join('') + linhaAvisoTruncamento(250, listaEnd.length, 7);
   }
 
   return {

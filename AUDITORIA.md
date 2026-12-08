@@ -85,8 +85,9 @@
 - **Descrição:** `importarBackupJson` carrega **todas** as 10 stores atuais para `estadoAnterior` na RAM (`app.js:550-561`) mesmo quando `DB.replaceAllStores` (atômico) está disponível, mantendo simultaneamente em memória o JSON inteiro do backup + o banco anterior inteiro (~200–400 MB em bases 50k/100k). Em seguida, `DB.replaceAllStores` executa um loop síncrono de `st.add()` para todos os registros sem *chunking* nem pausa, travando a thread principal e podendo falhar por limite de IPC/transação no Chrome/Edge mobile.
 - **Mitigação:** Só carregar `estadoAnterior` no caminho de fallback (quando `replaceAllStores` não existir) ou implementar restauração em *staging* / lotes controlados com aviso de progresso e limite de memória; testar restauração real com backup de 50k/100k no Chromium.
 
-#### [ALTO-04] Exclusão de 1-em-1 de `vinculosEndereco` órfãos na importação (até 50.000 transações) e substituição não-atômica
-- **Local:** `js/importar.js:721-740`.
+#### [ALTO-04] ~~Exclusão de 1-em-1 de `vinculosEndereco` órfãos na importação (até 50.000 transações) e substituição não-atômica~~ ✅ **CORRIGIDO**
+- **Local:** `js/db.js:235-251`, `js/importar.js:720-792`.
+- **Status:** Corrigido na branch `correcoes-auditoria` (criado `DB.deleteMany(nome, ids)` em transação única `readwrite` e alterado o modo Substituir em `gravarNoBanco` para gravar os novos produtos antes de remover os antigos e os vínculos órfãos em lote único, revertendo inserções parciais em caso de falha; testes em `tests/alto04_substituir_importacao.test.js`).
 - **Descrição:** No modo **Substituir**, `gravarNoBanco` apaga `produtos` (`deleteWhere`), depois executa `await DB.delete('vinculosEndereco', vincsAntigos[i].id)` dentro de um `for` (1 transação IndexedDB por vínculo órfão!), e só então chama `DB.addMany('produtos', produtosValidos)`.
 - **Impacto:**
   1. Se houver 10.000 vínculos órfãos, serão abertas **10.000 transações sequenciais**, travando a importação por dezenas de segundos.

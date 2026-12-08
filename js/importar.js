@@ -717,27 +717,44 @@ const Importador = (() => {
     btnSalvar.disabled = true;
     definirOperacaoEmAndamento(true);
 
-    try {
-      if (modo === 'substituir') {
-        atualizarProgresso(10, 'Removendo estoque anterior deste inventário...');
-        await DB.deleteWhere('produtos', 'inventarioId', ativo.id);
+    let produtosAntigos = [];
+    let setIdsAntigos = null;
+    let antigosRemovidos = false;
 
-        // Limpa vínculos de endereço órfãos cujos EANs não existem mais na nova planilha
+    try {
+      let idsProdutosAntigos = [];
+      let idsVinculosOrfaos = [];
+
+      if (modo === 'substituir') {
+        atualizarProgresso(10, 'Preparando substituição segura do estoque...');
+        produtosAntigos = await DB.getAll('produtos', 'inventarioId', ativo.id);
+        idsProdutosAntigos = produtosAntigos.map(p => p.id);
+        setIdsAntigos = new Set(idsProdutosAntigos);
+
         const novosEans = new Set(produtosValidos.map(p => p.ean));
         const vincsAntigos = await DB.getAll('vinculosEndereco', 'inventarioId', ativo.id);
-        for (let i = 0; i < vincsAntigos.length; i++) {
-          if (!novosEans.has(vincsAntigos[i].ean)) {
-            await DB.delete('vinculosEndereco', vincsAntigos[i].id);
-          }
-        }
+        idsVinculosOrfaos = vincsAntigos
+          .filter(v => !novosEans.has(v.ean))
+          .map(v => v.id);
       }
 
       atualizarProgresso(20, `Gravando ${fmtNum(produtosValidos.length)} produtos no banco de dados...`);
 
       await DB.addMany('produtos', produtosValidos, (feitos, total) => {
-        const pct = 20 + Math.round((feitos / total) * 75);
+        const pct = 20 + Math.round((feitos / total) * 65);
         atualizarProgresso(pct, `Gravando registros: ${fmtNum(feitos)} de ${fmtNum(total)}...`);
       });
+
+      if (modo === 'substituir') {
+        atualizarProgresso(90, 'Finalizando substituição e removendo registros anteriores...');
+        if (idsProdutosAntigos.length > 0) {
+          await DB.deleteMany('produtos', idsProdutosAntigos);
+          antigosRemovidos = true;
+        }
+        if (idsVinculosOrfaos.length > 0) {
+          await DB.deleteMany('vinculosEndereco', idsVinculosOrfaos);
+        }
+      }
 
       atualizarProgresso(100, 'Importação concluída com sucesso!');
       await new Promise(r => setTimeout(r, 300));
@@ -750,6 +767,23 @@ const Importador = (() => {
       UI.mostrar('inicio');
     } catch (err) {
       console.error(err);
+      if (modo === 'substituir' && setIdsAntigos) {
+        try {
+          // Remove eventuais produtos novos gravados parcialmente para garantir tudo-ou-nada
+          const atuais = await DB.getAll('produtos', 'inventarioId', ativo.id);
+          const idsNovosParciais = atuais
+            .filter(p => !setIdsAntigos.has(p.id))
+            .map(p => p.id);
+          if (idsNovosParciais.length > 0) {
+            await DB.deleteMany('produtos', idsNovosParciais);
+          }
+          if (antigosRemovidos && produtosAntigos.length > 0) {
+            await DB.addMany('produtos', produtosAntigos);
+          }
+        } catch (errRollback) {
+          console.error('Erro ao reverter substituição parcial:', errRollback);
+        }
+      }
       ocultarProgresso();
       btnSalvar.disabled = false;
       definirOperacaoEmAndamento(false);

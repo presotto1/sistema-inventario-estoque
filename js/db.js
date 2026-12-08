@@ -232,6 +232,22 @@ const DB = (() => {
     return promessa(origem(st, indice).count(consulta));
   }
 
+  /* Remove múltiplos registros por chave primária em uma única transação atômica */
+  async function deleteMany(nome, ids) {
+    if (!Array.isArray(ids) || ids.length === 0) return 0;
+    const db = await abrir();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(nome, 'readwrite');
+      const st = tx.objectStore(nome);
+      for (let i = 0; i < ids.length; i++) {
+        st.delete(ids[i]);
+      }
+      tx.oncomplete = () => resolve(ids.length);
+      tx.onerror = () => reject(tratarErroBanco(tx.error));
+      tx.onabort = () => reject(tratarErroBanco(tx.error || new Error(`Transação de exclusão em lote em "${nome}" foi abortada.`)));
+    });
+  }
+
   /* Remove registros que atendem a um índice/consulta (ex.: todos de um inventário) */
   async function deleteWhere(nome, indice, consulta) {
     const db = await abrir();
@@ -319,6 +335,7 @@ const DB = (() => {
     getLast,
     getAll,
     delete: remover,
+    deleteMany,
     deleteWhere,
     clear,
     clearMany,

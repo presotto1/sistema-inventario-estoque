@@ -64,8 +64,9 @@
 
 ### 🟠 ALTO
 
-#### [ALTO-01] Operações de escrita no IndexedDB resolvem em `req.onsuccess` em vez de `tx.oncomplete`
-- **Local:** `js/db.js:124-141`.
+#### [ALTO-01] ~~Operações de escrita no IndexedDB resolvem em `req.onsuccess` em vez de `tx.oncomplete`~~ ✅ **CORRIGIDO**
+- **Local:** `js/db.js:124-176`.
+- **Status:** Corrigido na branch `correcoes-auditoria` (`add`, `put`, `delete` e `clear` agora passam pelo helper `escrever`, resolvendo apenas após `tx.oncomplete` e rejeitando em `req.onerror`, `tx.onerror` e `tx.onabort`; testes de regressão em `tests/alto01_transacoes_db.test.js`).
 - **Descrição:** `add`, `put`, `remover` (`delete`) e `clear` usam `promessa(req)`, que resolve a Promise em `req.onsuccess` — antes de a transação IndexedDB ser efetivamente confirmada (`tx.oncomplete`).
 - **Impacto:** Se o navegador abortar a transação no commit (ex.: disco cheio / `QuotaExceededError` na gravação física ou fechamento abrupto), o chamador (`processarBipagem`, `registrarAjusteManual`, `encerrarInventario`) já considerou a operação bem-sucedida e atualizou o cache em memória (`cachePorEan`), gerando dessincronia silenciosa entre tela e banco.
 - **Mitigação:** Aguardar `tx.oncomplete` nas operações `readwrite` (capturando `req.result` em `req.onsuccess` e resolvendo apenas em `tx.oncomplete`, rejeitando em `tx.onerror`/`tx.onabort`).

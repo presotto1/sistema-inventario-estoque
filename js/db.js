@@ -126,6 +126,41 @@ const DB = (() => {
     req.onerror = () => rej(tratarErroBanco(req.error));
   });
 
+  /* Executa operação de escrita readwrite aguardando confirmação real da transação (tx.oncomplete) */
+  async function escrever(nome, executarReq) {
+    const db = await abrir();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(nome, 'readwrite');
+      const st = tx.objectStore(nome);
+      const req = executarReq(st);
+      let resultado;
+      let finalizado = false;
+      const falhar = (err) => {
+        if (finalizado) return;
+        finalizado = true;
+        reject(tratarErroBanco(err));
+      };
+
+      req.onsuccess = () => {
+        resultado = req.result;
+      };
+      req.onerror = () => {
+        falhar(req.error || tx.error || new Error(`Falha na operação de escrita em "${nome}".`));
+      };
+      tx.oncomplete = () => {
+        if (finalizado) return;
+        finalizado = true;
+        resolve(resultado);
+      };
+      tx.onerror = () => {
+        falhar(tx.error || req.error || new Error(`Erro na transação de escrita em "${nome}".`));
+      };
+      tx.onabort = () => {
+        falhar(tx.error || req.error || new Error(`Transação de escrita em "${nome}" foi abortada.`));
+      };
+    });
+  }
+
   async function store(nome, modo = 'readonly') {
     const db = await abrir();
     return db.transaction(nome, modo).objectStore(nome);
@@ -134,11 +169,11 @@ const DB = (() => {
   /* Seleciona a origem: o store ou um índice dele */
   function origem(st, indice) { return indice ? st.index(indice) : st; }
 
-  const add = async (nome, valor) => promessa((await store(nome, 'readwrite')).add(valor));
-  const put = async (nome, valor) => promessa((await store(nome, 'readwrite')).put(valor));
+  const add = (nome, valor) => escrever(nome, (st) => st.add(valor));
+  const put = (nome, valor) => escrever(nome, (st) => st.put(valor));
   const get = async (nome, chave) => promessa((await store(nome)).get(chave));
-  const remover = async (nome, chave) => promessa((await store(nome, 'readwrite')).delete(chave));
-  const clear = async (nome) => promessa((await store(nome, 'readwrite')).clear());
+  const remover = (nome, chave) => escrever(nome, (st) => st.delete(chave));
+  const clear = (nome) => escrever(nome, (st) => st.clear());
 
   /* Limpa várias stores em uma única transação atômica */
   async function clearMany(nomes) {
